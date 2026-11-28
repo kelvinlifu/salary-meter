@@ -409,9 +409,10 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       <div><dt>加班時數</dt><dd id="yOt"></dd></div>
       <div><dt>最長的一次加班</dt><dd id="yMax"></dd></div>
       <div><dt>請假</dt><dd id="yLeave"></dd></div>
+      <div><dt id="yAnnualLabel">特休</dt><dd id="yAnnual"></dd></div>
       <div><dt>今年還有幾次發薪</dt><dd id="yPayLeft"></dd></div>
     </dl>
-    <p class="hint">薪水用目前的月薪從到職日（或 1 月）算到現在，調過薪的話之前的月份會有落差；加班和請假來自上面存的紀錄。</p>
+    <p class="hint">薪水用目前的月薪從到職日（或 1 月）算到現在，調過薪的話之前的月份會有落差；加班和請假來自上面存的紀錄。特休依勞基法第 38 條，從到職日起按週年計算（一天 8 小時），年度結束沒休完的公司應折算工資。</p>
   </details>
 
   <details class="card" id="settingsBox">
@@ -1134,6 +1135,11 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       put("yMax", ys.maxKey ? md(ys.maxKey) + "　" + hours(ys.max) : "還沒有");
       put("yLeave", ys.leave + " 天" + (ys.deduct ? "，扣薪 −NT$" + fmt(ys.deduct) : ""));
       put("yPayLeft", ys.left + " 次");
+      var al = annualLeave(now);
+      put("yAnnualLabel", al && al.days ? "特休（" + al.from.getFullYear() + "/" + md(dateKey(+al.from)) + "–" + al.to.getFullYear() + "/" + md(dateKey(+al.to - 864e5)) + "）" : "特休");
+      put("yAnnual", !al ? "填了到職日才能算"
+        : !al.days ? "到職滿半年（" + al.from.getFullYear() + "/" + md(dateKey(+al.from)) + "）起有 3 天"
+        : "剩 " + +((al.days * 8 - al.used) / 8).toFixed(2) + " 天（共 " + al.days + " 天，已請 " + +al.used.toFixed(2) + " 小時）");
     }
     var pension = mi.pension;
     var sd = cfg.startDate ? parseDay(cfg.startDate) : null;
@@ -1156,7 +1162,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   // A day's log record (extra pay and leave deduction), or null when there is nothing to record
   function dayRec(td, sh, r) {
     var rounded = Math.round(r.extra);
-    return rounded > 0 || r.deduct > 0 ? {
+    return rounded > 0 || r.deduct > 0 || sh.le ? {
       type: td.type, shift: td.shift, punch: sh.punched ? sh.fe : 0, otConfirmed: !!td.otConfirmed, dutyPay: td.dutyPay,
       leave: sh.le ? Object.assign({}, td.leave) : null, ot: r.ot, extra: rounded, deduct: r.deduct
     } : null;
@@ -1235,6 +1241,25 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     });
     return m;
   }
+  // 特休 (勞基法 §38) for the anniversary year that `now` is in: 3 days from 6 months, then 7, 10, 14, 14, 15..., +1 a year from 10 years, up to 30.
+  // `used` is the hours of 特休 logged inside that year; days is 0 (and `from` the half-year mark) before 6 months.
+  function annualLeave(now) {
+    if (!cfg.startDate) return null;
+    var sd = parseDay(cfg.startDate);
+    function add(m) { return new Date(sd.getFullYear(), sd.getMonth() + m, sd.getDate()); }
+    var n = 0;
+    while (add(12 * (n + 1)) <= now) n++;
+    var from = n ? add(12 * n) : add(6), to = add(12 * n + 12);
+    if (from > now) return { days: 0, from: from, to: to, used: 0 };
+    var days = n === 0 ? 3 : n === 1 ? 7 : n === 2 ? 10 : n < 5 ? 14 : n < 10 ? 15 : Math.min(30, n + 6);
+    var a = dateKey(+from), b = dateKey(+to), used = 0;
+    Object.keys(log).forEach(function (k) {
+      var v = log[k];
+      if (k < a || k >= b || typeof v !== "object" || !v.leave || v.leave.kind !== "annual") return;
+      used += shiftFor(parseDay(k), { type: "normal", shift: v.shift, leave: v.leave, punch: 0 }).leaveMs / H;
+    });
+    return { days: days, from: from, to: to, used: used };
+  }
   function leaveHoursOf(k, v) {
     var sh = shiftFor(parseDay(k), { type: "normal", shift: v.shift, leave: v.leave, punch: 0 });
     return hours(sh.leaveMs);
@@ -1291,7 +1316,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     if (p <= s0) p += 864e5;
     td.punch = p;
     var sh = shiftFor(day, td);
-    return { key: k, td: td, r: earnedAt(sh, sh.fe, false, td) };
+    return { key: k, td: td, sh: sh, r: earnedAt(sh, sh.fe, false, td) };
   }
   function updatePreview() {
     $("lfDutyWrap").hidden = $("lfType").value !== "duty";
@@ -1306,6 +1331,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var bits = [];
     if (Math.round(f.r.extra) > 0) bits.push("另外賺 <b>NT$" + fmt(f.r.extra) + "</b>" + (f.r.ot > 0 ? "（加班計 " + hours(f.r.ot) + "）" : ""));
     if (f.r.deduct > 0) bits.push("請假扣薪 <b>NT$" + fmt(f.r.deduct) + "</b>");
+    else if (f.sh.le) bits.push(LEAVES[f.td.leave.kind].label + " " + hours(f.sh.leaveMs) + "，照領薪水");
     $("lfPreview").innerHTML = bits.length ? "這天" + bits.join("，") + "。" : "這天沒有加班費也沒有扣薪，儲存後不會列在紀錄裡。";
   }
   function openForm(k) {
@@ -1349,7 +1375,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       setToday({ type: f.td.type, shift: f.td.shift, punch: f.td.punch, dutyPay: f.td.dutyPay, otConfirmed: false, leave: f.td.leave });
     } else {
       var extra = Math.round(f.r.extra);
-      if (extra > 0 || f.r.deduct > 0) log[f.key] = { type: f.td.type, shift: f.td.shift, punch: f.td.punch, otConfirmed: false, dutyPay: f.td.dutyPay,
+      if (extra > 0 || f.r.deduct > 0 || f.sh.le) log[f.key] = { type: f.td.type, shift: f.td.shift, punch: f.td.punch, otConfirmed: false, dutyPay: f.td.dutyPay,
         leave: f.r.deduct > 0 || f.td.leave.kind ? f.td.leave : null, ot: f.r.ot, extra: extra, deduct: f.r.deduct };
       else delete log[f.key];
     }
