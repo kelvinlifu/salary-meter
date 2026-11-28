@@ -151,3 +151,25 @@ test("payday on the month's last day moves back over the weekend", async () => {
   assert.match((await p.read()).payday, /^2\/26（五）/);
   await p.close();
 });
+
+test("特休 is logged although it deducts nothing, and the anniversary year's balance drops by it", async () => {
+  // 1 year of service on 2026-11-01: 7 days for 2026-11-01 – 2027-10-31
+  const p = await open(cfgWith({ date: "2026-11-18", leave: { kind: "annual", from: "09:00", to: "18:00" } }, { startDate: "2025-11-01" }), "2026-11-18T19:00:00");
+  await p.page.clock.setSystemTime(at("2026-11-19T09:30:00"));
+  await p.page.clock.runFor(1000);
+  assert.equal((await p.log())["2026-11-18"].leave.kind, "annual");
+  await p.page.evaluate(() => { document.getElementById("yearBox").open = true; });
+  await p.page.clock.runFor(1000);
+  assert.equal(await p.page.textContent("#yAnnualLabel"), "特休（2026/11/1–2027/10/31）");
+  assert.equal(await p.page.textContent("#yAnnual"), "剩 6 天（共 7 天，已請 8 小時）"); // lunch is not leave
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("before 6 months there is no 特休 yet, and it says when the 3 days start", async () => {
+  const p = await open(cfgWith({ date: "2026-11-18" }), "2026-11-18T10:00:00");
+  await p.page.evaluate(() => { document.getElementById("yearBox").open = true; });
+  await p.page.clock.runFor(1000);
+  assert.equal(await p.page.textContent("#yAnnual"), "到職滿半年（2027/5/1）起有 3 天");
+  await p.close();
+});
