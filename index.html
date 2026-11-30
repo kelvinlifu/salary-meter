@@ -364,7 +364,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     <dl class="ledger">
       <div><dt>月薪（每天累積）</dt><dd id="mBase">NT$0</dd></div>
       <div><dt id="mExtraLabel">加班／值班</dt><dd class="o" id="mExtra">+NT$0</dd></div>
-      <div><dt>請假扣薪</dt><dd id="mLeave">−NT$0</dd></div>
+      <div><dt id="mLeaveLabel">請假扣薪</dt><dd id="mLeave">−NT$0</dd></div>
       <div><dt>勞保＋健保自付</dt><dd id="mIns">−NT$0</dd></div>
       <div id="mWelfareRow"><dt>職工福利金</dt><dd id="mWelfare">−NT$0</dd></div>
       <div id="mSelfRow"><dt>勞退自提</dt><dd id="mSelf">−NT$0</dd></div>
@@ -420,12 +420,12 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     <div class="form">
       <label>月薪（NT$）<input type="number" id="salary" min="0" step="500" inputmode="numeric"></label>
       <label>到職日（剛到職才需要填）<input type="date" id="startDate"></label>
-      <label>加班費結算到每月幾號（0 = 月底）<input type="number" id="otCut" min="0" max="28" step="1" inputmode="numeric"></label>
+      <label>加班費和請假結算到每月幾號（0 = 月底）<input type="number" id="otCut" min="0" max="28" step="1" inputmode="numeric"></label>
       <label>發薪日是每月幾號（0 = 最後一個工作日）<input type="number" id="payDay" min="0" max="28" step="1" inputmode="numeric"></label>
       <label>每月存款目標（NT$，0 = 不使用）<input type="number" id="saveGoal" min="0" step="1000" inputmode="numeric"></label>
       <label>數字風格（點一下數字也能換）<select id="numStyle"></select></label>
       <label>加班計算單位（分鐘）<input type="number" id="otUnit" min="1" max="60" step="1" inputmode="numeric"></label>
-      <p class="hint full">日薪 = 月薪 ÷ 30，上班日和放假都在上班時間內跳完；本月薪水每天累積，放假也算。加班費一律用月薪 ÷ 240 計算，未滿一個單位的部分不計。加班費結算到 20 號，代表上月 21 日到本月 20 日的加班在本月發薪日一起發。</p>
+      <p class="hint full">日薪 = 月薪 ÷ 30，上班日和放假都在上班時間內跳完；本月薪水每天累積，放假也算。加班費一律用月薪 ÷ 240 計算，未滿一個單位的部分不計。加班費和請假結算到 20 號，代表上月 21 日到本月 20 日的加班和請假扣薪在本月發薪日一起算。</p>
       <label class="check full"><input type="checkbox" id="lunchPaid"> 休息時間也算錢（不扣午休）</label>
       <div class="full">
         <p class="hint">上班日（沒勾的日子一過 0 點自動算「放假」，當天要上班再改就好）</p>
@@ -1099,6 +1099,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     put("mBase", "NT$" + fmt(mBase));
     put("mExtraLabel", "加班／值班（" + md(cy.from) + "–" + md(cy.to) + "）");
     put("mExtra", "+NT$" + fmt(m.extra));
+    put("mLeaveLabel", "請假扣薪（" + md(cy.from) + "–" + md(cy.to) + "）");
     put("mLeave", "−NT$" + fmt(m.deduct));
     put("mIns", "−NT$" + fmt(mIns));
     $("mWelfareRow").hidden = !(mi.welfare > 0); put("mWelfare", "−NT$" + fmt(mW));
@@ -1148,8 +1149,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       : mi.first ? "這個月從 " + (sd.getMonth() + 1) + "/" + sd.getDate() + " 到職，在職 " + mi.days + " 天：月薪按 " + fmt(cfg.salary) + " × " + mi.days + " ÷ 30 = NT$" + fmt(mi.pay) +
         " 計，" + split + "勞保按天數計 NT$" + fmt(mi.labor) + "，健保月底在職就收整月 NT$" + fmt(mi.health) + "。"
       : "月薪 NT$" + fmt(mi.pay) + " " + split;
-    if (cy.cut && mi.share > 0) lead +="加班費結算到每月 " + cy.cut + " 號，" + md(cy.from) + "–" + md(cy.to) + " 的加班在這次發薪日一起發" +
-      (m.next > 0 ? "；" + md(cy.to, 1) + " 之後的 NT$" + fmt(m.next) + " 會在下個月發。" : "。");
+    if (cy.cut && mi.share > 0) lead +="加班費和請假扣薪結算到每月 " + cy.cut + " 號，" + md(cy.from) + "–" + md(cy.to) + " 的加班和請假在這次發薪日一起算" +
+      (m.next > 0 || m.nextDeduct > 0 ? "；" + md(cy.to, 1) + " 之後的" + (m.next > 0 ? "加班 NT$" + fmt(m.next) + " 會在下個月發" : "") +
+        (m.next > 0 && m.nextDeduct > 0 ? "、" : "") + (m.nextDeduct > 0 ? "請假 NT$" + fmt(m.nextDeduct) + " 會在下個月扣" : "") + "。" : "。");
     var pd = nextPayday(now), pdToday = dateKey(+pd) === dateKey(t);
     var left = Math.round((+pd - +new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
     $('payday').classList.toggle('today', pdToday);
@@ -1230,14 +1232,12 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   }
   function md(k, plus) { var d = parseDay(k); if (plus) d.setDate(d.getDate() + plus); return (d.getMonth() + 1) + "/" + d.getDate(); }
   function monthSums(now) {
-    var ym = dateKey(+now).slice(0, 7), cy = otCycle(now), m = { extra: 0, deduct: 0, next: 0, ot: 0 };
+    var ym = dateKey(+now).slice(0, 7), cy = otCycle(now), m = { extra: 0, deduct: 0, next: 0, nextDeduct: 0, ot: 0 };
     Object.keys(log).forEach(function (k) {
-      if (k >= cy.from && k <= cy.to) m.extra += recExtra(log[k]);
-      else if (k > cy.to) m.next += recExtra(log[k]);
-      if (k.slice(0, 7) === ym) {
-        m.deduct += recDeduct(log[k]);
-        if (log[k].ot > 0 && log[k].type !== "duty") m.ot += log[k].ot;   // 延長工時, counted by calendar month (勞基法 §32)
-      }
+      // Leave is settled on the same cycle as overtime: after the cut it comes off next month's pay
+      if (k >= cy.from && k <= cy.to) { m.extra += recExtra(log[k]); m.deduct += recDeduct(log[k]); }
+      else if (k > cy.to) { m.next += recExtra(log[k]); m.nextDeduct += recDeduct(log[k]); }
+      if (k.slice(0, 7) === ym && log[k].ot > 0 && log[k].type !== "duty") m.ot += log[k].ot;   // 延長工時, counted by calendar month (勞基法 §32)
     });
     return m;
   }
