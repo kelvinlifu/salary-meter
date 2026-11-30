@@ -45,12 +45,13 @@ const cfgWith = (today, extra = {}) => ({
 const at = (local) => new Date(`${local}+08:00`);
 
 /** Opens the page at `time` with `cfg` saved; returns the page and a reader for the shown text. */
-async function open(cfg, time) {
+async function open(cfg, time, seedLog) {
   const context = await browser.newContext({ serviceWorkers: "block", timezoneId: "Asia/Taipei" });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript((c) => localStorage.setItem("salary-meter-v1", JSON.stringify(c)), cfg);
+  if (seedLog) await page.addInitScript((l) => localStorage.setItem("salary-meter-extra-log", JSON.stringify(l)), seedLog);
   await page.clock.install({ time: at(time) });
   await page.goto(base);
   await page.clock.runFor(1000);
@@ -172,4 +173,17 @@ test("before 6 months there is no 特休 yet, and it says when the 3 days start"
   await p.page.clock.runFor(1000);
   assert.equal(await p.page.textContent("#yAnnual"), "到職滿半年（2027/5/1）起有 3 天");
   await p.close();
+});
+
+test("leave after the 20th is deducted on next month's payday, like overtime", async () => {
+  const rec = (kind, deduct) => ({ type: "normal", shift: 0, punch: 0, leave: { kind, from: "09:00", to: "18:00" }, ot: 0, extra: 0, deduct });
+  const log = { "2026-11-18": rec("personal", 1333), "2026-11-23": rec("sick", 1200) };
+  const nov = await open(cfgWith({ date: "2026-11-30" }), "2026-11-30T10:00:00", log);
+  assert.equal(await nov.page.textContent("#mLeaveLabel"), "請假扣薪（10/21–11/20）");
+  assert.equal(await nov.page.textContent("#mLeave"), "−NT$1,333");
+  assert.deepEqual(nov.errors, []);
+  await nov.close();
+  const dec = await open(cfgWith({ date: "2026-12-01" }), "2026-12-01T10:00:00", log);
+  assert.equal(await dec.page.textContent("#mLeave"), "−NT$1,200");
+  await dec.close();
 });
