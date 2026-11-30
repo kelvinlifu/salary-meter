@@ -31,8 +31,8 @@ after(async () => {
   server?.close();
 });
 
-// 月薪 64,000: 2,133.33 a day, 266.67 an overtime hour. Insurance off, so the figures are gross.
-const SALARY = 64000;
+// 月薪 72,000 (a made-up figure): 2,400 a day, 300 an overtime hour. Insurance off, so the figures are gross.
+const SALARY = 72000;
 const cfgWith = (today, extra = {}) => ({
   salary: SALARY,
   startDate: "2026-11-01",
@@ -68,7 +68,7 @@ test("a workday at 15:00 has 3 of its 8 paid hours left", async () => {
   const p = await open(cfgWith({ date: "2026-11-18" }), "2026-11-18T15:00:00");
   const shown = await p.read();
   assert.equal(shown.status, "跳表中");
-  assert.match(shown.split, /到 18:00 還會再入帳 800/); // 3 of 8 hours left, so 1,333 earned
+  assert.match(shown.split, /到 18:00 還會再入帳 900/); // 3 of 8 hours left, so 1,500 earned
   assert.deepEqual(p.errors, []);
   await p.close();
 });
@@ -76,7 +76,7 @@ test("a workday at 15:00 has 3 of its 8 paid hours left", async () => {
 test("lunch doesn't count, and before the shift nothing has", async () => {
   const lunch = await open(cfgWith({ date: "2026-11-18" }), "2026-11-18T12:30:00");
   assert.equal((await lunch.read()).status, "休息中");
-  assert.match((await lunch.read()).split, /到 18:00 還會再入帳 1,333/); // 3 of 8 hours done, 5 left
+  assert.match((await lunch.read()).split, /到 18:00 還會再入帳 1,500/); // 3 of 8 hours done, 5 left
   await lunch.close();
   const early = await open(cfgWith({ date: "2026-11-18" }), "2026-11-18T08:00:00");
   assert.equal((await early.read()).status, "上班前");
@@ -87,11 +87,11 @@ test("weekday overtime: punched out at 20:00 is 2 hours at ×4/3, logged the nex
   const punch = +at("2026-11-18T20:00:00");
   const p = await open(cfgWith({ date: "2026-11-18", punch }), "2026-11-18T21:00:00");
   assert.equal((await p.read()).status, "已下班");
-  assert.match((await p.read()).split, /加班費 711/); // 2 × 266.67 × 4/3
+  assert.match((await p.read()).split, /加班費 800/); // 2 × 300 × 4/3
   await p.page.clock.setSystemTime(at("2026-11-19T09:30:00"));
   await p.page.clock.runFor(1000);
   const rec = (await p.log())["2026-11-18"];
-  assert.equal(rec.extra, 711);
+  assert.equal(rec.extra, 800);
   assert.equal(rec.ot, 2 * 3600e3);
   await p.close();
 });
@@ -99,15 +99,15 @@ test("weekday overtime: punched out at 20:00 is 2 hours at ×4/3, logged the nex
 test("rest day: every hour is extra, the first 2 at ×4/3 and the next at ×5/3", async () => {
   const punch = +at("2026-11-21T13:00:00"); // 09:00-13:00 less lunch from 12:00 = 3 hours
   const p = await open(cfgWith({ date: "2026-11-21", type: "rest", punch }), "2026-11-21T14:00:00");
-  // 2 × 266.67 × 4/3 + 1 × 266.67 × 5/3 = 711.11 + 444.44
-  assert.match((await p.read()).split, /休息日加班費 1,156/);
+  // 2 × 300 × 4/3 + 1 × 300 × 5/3 = 800 + 500
+  assert.match((await p.read()).split, /休息日加班費 1,300/);
   await p.close();
 });
 
 test("holiday: punched out after 3 hours still earns the whole extra day", async () => {
   const punch = +at("2026-11-20T13:00:00");
   const p = await open(cfgWith({ date: "2026-11-20", type: "holiday", punch }), "2026-11-20T15:00:00");
-  assert.match((await p.read()).split, /假日加發工資 2,133/);
+  assert.match((await p.read()).split, /假日加發工資 2,400/);
   await p.close();
 });
 
@@ -117,7 +117,7 @@ test("a night shift past midnight stays on the meter until its end", async () =>
   const shown = await p.read();
   assert.equal(shown.status, "跳表中");
   // 19:30-02:00 less the break = 5.5 of 11 paid hours, 5.5 left
-  assert.match(shown.split, /到 07:30 還會再入帳 1,067/);
+  assert.match(shown.split, /到 07:30 還會再入帳 1,200/);
   await p.close();
 });
 
@@ -134,7 +134,7 @@ test("事假 13:00-18:00 deducts 5 hours at 月薪 ÷ 240, logged the next day",
   const p = await open(cfgWith({ date: "2026-11-18", leave: { kind: "personal", from: "13:00", to: "18:00" } }), "2026-11-18T19:00:00");
   await p.page.clock.setSystemTime(at("2026-11-19T09:30:00"));
   await p.page.clock.runFor(1000);
-  assert.equal((await p.log())["2026-11-18"].deduct, 1333); // 5 × 266.67
+  assert.equal((await p.log())["2026-11-18"].deduct, 1500); // 5 × 300
   await p.close();
 });
 
