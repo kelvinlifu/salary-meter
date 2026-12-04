@@ -31,7 +31,8 @@ after(async () => {
   server?.close();
 });
 
-// 月薪 72,000 (a made-up figure): 2,400 a day, 300 an overtime hour. Insurance off, so the figures are gross.
+// 月薪 72,000 (a made-up figure): 300 an overtime hour, 2,400 a holiday's extra day (÷ 30). The meter's day is 月薪 ÷ the
+// month's workdays: November 2026 has 21 (3,428.57 a day), December 22 (23 weekdays less 12/25). Insurance off, so the figures are gross.
 const SALARY = 72000;
 const cfgWith = (today, extra = {}) => ({
   salary: SALARY,
@@ -68,7 +69,7 @@ test("a workday at 15:00 has 3 of its 8 paid hours left", async () => {
   const p = await open(cfgWith({ date: "2026-11-18" }), "2026-11-18T15:00:00");
   const shown = await p.read();
   assert.equal(shown.status, "跳表中");
-  assert.match(shown.split, /到 18:00 還會再入帳 900/); // 3 of 8 hours left, so 1,500 earned
+  assert.match(shown.split, /到 18:00 還會再入帳 1,286/); // 3 of 8 hours left: 72,000 ÷ 21 × 3/8
   assert.deepEqual(p.errors, []);
   await p.close();
 });
@@ -76,7 +77,7 @@ test("a workday at 15:00 has 3 of its 8 paid hours left", async () => {
 test("lunch doesn't count, and before the shift nothing has", async () => {
   const lunch = await open(cfgWith({ date: "2026-11-18" }), "2026-11-18T12:30:00");
   assert.equal((await lunch.read()).status, "休息中");
-  assert.match((await lunch.read()).split, /到 18:00 還會再入帳 1,500/); // 3 of 8 hours done, 5 left
+  assert.match((await lunch.read()).split, /到 18:00 還會再入帳 2,143/); // 3 of 8 hours done, 5 left: 72,000 ÷ 21 × 5/8
   await lunch.close();
   const early = await open(cfgWith({ date: "2026-11-18" }), "2026-11-18T08:00:00");
   assert.equal((await early.read()).status, "上班前");
@@ -117,7 +118,7 @@ test("a night shift past midnight stays on the meter until its end", async () =>
   const shown = await p.read();
   assert.equal(shown.status, "跳表中");
   // 19:30-02:00 less the break = 5.5 of 11 paid hours, 5.5 left
-  assert.match(shown.split, /到 07:30 還會再入帳 1,200/);
+  assert.match(shown.split, /到 07:30 還會再入帳 1,714/); // 72,000 ÷ 21 × 5.5/11
   await p.close();
 });
 
@@ -186,4 +187,39 @@ test("leave after the 20th is deducted on next month's payday, like overtime", a
   const dec = await open(cfgWith({ date: "2026-12-01" }), "2026-12-01T10:00:00", log);
   assert.equal(await dec.page.textContent("#mLeave"), "−NT$1,200");
   await dec.close();
+});
+
+test("a day off earns nothing on the meter, and the month card stands still", async () => {
+  // 2026-12-01 is a Tuesday: 12/1–12/4 are the month's first 4 workdays
+  const p = await open(cfgWith({ date: "2026-12-05", type: "off" }), "2026-12-05T11:00:00");
+  assert.match((await p.read()).split, /跳表不跳/);
+  assert.equal(await p.page.textContent("#mBase"), "NT$13,091"); // 72,000 × 4/22
+  await p.page.clock.setSystemTime(at("2026-12-05T17:00:00"));
+  await p.page.clock.runFor(1000);
+  assert.equal(await p.page.textContent("#mBase"), "NT$13,091");
+  assert.equal(await p.page.textContent("#perDay"), "3,273"); // 72,000 ÷ 22
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("the month card accrues over the workdays' paid hours", async () => {
+  // 12/1 whole, 12/2 09:00–15:00 less lunch = 5 of 8 hours: 1.625 of 22 workdays
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T15:00:00");
+  assert.equal(await p.page.textContent("#mBase"), "NT$5,318");
+  await p.close();
+});
+
+test("a national holiday on a weekday starts as a day off", async () => {
+  const p = await open(cfgWith({ date: "2026-12-24" }), "2026-12-24T20:00:00");
+  await p.page.clock.setSystemTime(at("2026-12-25T10:00:00"));
+  await p.page.clock.runFor(1000);
+  assert.equal((await p.read()).status, "放假中");
+  await p.close();
+});
+
+test("the first month is prorated by workdays on the payroll", async () => {
+  // Start 11/16 (Monday): 11 of November's 21 workdays
+  const p = await open(cfgWith({ date: "2026-11-30" }, { startDate: "2026-11-16" }), "2026-11-30T19:00:00");
+  assert.equal(await p.page.textContent("#mBase"), "NT$37,714"); // 72,000 × 11/21
+  await p.close();
 });
