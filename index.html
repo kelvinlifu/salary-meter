@@ -425,7 +425,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       <label>每月存款目標（NT$，0 = 不使用）<input type="number" id="saveGoal" min="0" step="1000" inputmode="numeric"></label>
       <label>數字風格（點一下數字也能換）<select id="numStyle"></select></label>
       <label>加班計算單位（分鐘）<input type="number" id="otUnit" min="1" max="60" step="1" inputmode="numeric"></label>
-      <p class="hint full">日薪 = 月薪 ÷ 30，上班日和放假都在上班時間內跳完；本月薪水每天累積，放假也算。加班費一律用月薪 ÷ 240 計算，未滿一個單位的部分不計。加班費和請假結算到 20 號，代表上月 21 日到本月 20 日的加班和請假扣薪在本月發薪日一起算。</p>
+      <p class="hint full">日薪 = 月薪 ÷ 當月上班日數（國定假日不算），只在上班日的上班時間內跳完；放假不跳，本月薪水也只在上班日累積。加班費一律用月薪 ÷ 240 計算，未滿一個單位的部分不計。加班費和請假結算到 20 號，代表上月 21 日到本月 20 日的加班和請假扣薪在本月發薪日一起算。</p>
       <label class="check full"><input type="checkbox" id="lunchPaid"> 休息時間也算錢（不扣午休）</label>
       <div class="full">
         <p class="hint">上班日（沒勾的日子一過 0 點自動算「放假」，當天要上班再改就好）</p>
@@ -663,6 +663,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       var v = c.days[((Math.round((d - parseDay(c.start)) / 864e5) % n) + n) % n];
       on = v >= 0; if (on) shift = v;
     } else on = cfg.workDays.indexOf(d.getDay()) >= 0;
+    if (PAY_HOLIDAYS.indexOf(k) >= 0) on = false;   // national holidays start as 放假 and aren't workdays for the day's pay
     return { type: on ? "normal" : "off", shift: shift, punch: 0, otConfirmed: false, dutyPay: cfg.today.dutyPay, leave: { kind: "", from: "", to: "" } };
   }
   function tdOf(k) { return cfg.today.date === k ? cfg.today : planned(k); }
@@ -883,9 +884,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       r.extra += tiered(ot, RULES.holiday, hourly);
     } else if (T === "duty") {
       r.extra = sh.regMs > 0 ? td.dutyPay * Math.min(w, sh.regMs) / sh.regMs : 0;
-    } else if (T === "off") {                         // day off: the day's share (月薪 ÷ 30) over the shift's paid hours, like a workday; meter only, never logged (the month card accrues by calendar time)
-      r.base = sh.regMs > 0 ? daily * Math.min(w, sh.regMs) / sh.regMs * netFactor(mi) : 0;
-    }
+    }                                                 // day off: nothing, the month's salary is spread over its workdays
     return r;
   }
 
@@ -898,7 +897,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     if (T === "holiday") return "國定假日或例假日出勤：8 小時內<b>加發一日工資</b>（月薪 ÷ 30 = NT$" + fmt(cfg.salary / 30) + "），跳表會在表定時間內平均累積，提早下班也算一整天；超過 8 小時再依 ×1.34、×1.67 計算。" + u + "例假日出勤還應給補假。";
     if (T === "duty") return "值班不一定算工作時間，多半是領公司訂的<b>值班津貼</b>。上面填這一班的津貼，跳表會在表定時間內平均累積。如果值班其實是在做正常工作，請改選休息日或國定假日。";
     var def = cfg.shifts[cfg.today.shift] || cfg.shifts[0];
-    return "今天放假，月薪照算：跳表在上班時段 " + def.start + "–" + def.end + " 內把<b>月薪 ÷ 30</b> 跳完，休息時間和下班後不跳，跟上班日一樣。「本月薪水」也每天累積，放假一樣會增加。好好休息。";
+    return "今天放假，跳表不跳。月薪平均分到這個月的 " + monthInfo(new Date()).wdAll + " 個上班日（國定假日不算），每個上班日在上班時段 " + def.start + "–" + def.end + " 內跳完<b>月薪 ÷ 上班日數</b>；「本月薪水」也只在上班日累積。好好休息。";
   }
 
   /* ---------- Backup ---------- */
@@ -1005,7 +1004,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var extraName = { normal: "加班費", rest: "休息日加班費", holiday: "假日加發工資", duty: "值班津貼" }[T];
     var otNote = r.ot > 0 ? "（加班計 " + hours(r.ot) + "）" : "";
     if (notYet) put("split", "到職後就開始跳表");
-    else if (T === "off") put("split", "今天放假，月薪照算：月薪 ÷ 30 = <b>" + fmt(cfg.salary / 30 * netFactor(monthInfo(now))) + "</b>／天" + (cfg.ins.net ? "（已扣勞健保）" : ""), true);
+    else if (T === "off") { var omi = monthInfo(now); put("split", "今天放假，跳表不跳。上班日的日薪：月薪 ÷ " + omi.wdAll + " 天 = <b>" + fmt(omi.daily * netFactor(omi)) + "</b>" + (cfg.ins.net ? "（已扣勞健保）" : ""), true); }
     else if (T === "normal" && r.extra === 0) {   // no overtime yet: what the rest of the shift still brings, not the big number again
       var rest = earnedAt(sh, sh.e).base - r.base;
       put("split", rest >= 0.5 ? "到 " + (cfg.shifts[cfg.today.shift] || cfg.shifts[0]).end + " 還會再入帳 <b>" + fmt(rest) + "</b>" + (cfg.ins.net ? "（已扣勞健保）" : "")
@@ -1092,9 +1091,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       saveLog(); renderLog();
     }
 
-    // Month: salary and deductions accrue by calendar time, days off included; extras and leave come from the daily log
+    // Month: salary and deductions accrue over the workdays' paid hours, days off and holidays add nothing; extras and leave come from the daily log
     var mi = monthInfo(now), m = monthSums(now), cy = otCycle(now);
-    var frac = Math.max(0, Math.min(1, (t - mi.from) / (mi.to - mi.from)));
+    var done = workedDays(mi, t), frac = mi.days ? done / mi.days : 0;
     var mBase = mi.pay * frac, mIns = (mi.labor + mi.health) * frac, mW = mi.welfare * frac, mS = mi.self * frac;
     put("mBase", "NT$" + fmt(mBase));
     put("mExtraLabel", "加班／值班（" + md(cy.from) + "–" + md(cy.to) + "）");
@@ -1118,13 +1117,13 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var G = cfg.saveGoal || 0;
     $("goalCard").hidden = !(G > 0 && mi.share > 0);
     if (G > 0 && mi.share > 0) {
-      var gRate = (full - m.extra + m.deduct) / (mi.to - mi.from), hit = t + (G - net) / gRate, gd = G / mi.days;
+      var per = (full - m.extra + m.deduct) / mi.days, hit = per > 0 ? whenWorked(mi, (G - m.extra + m.deduct) / per) : 0, gd = G / mi.days;
       put("gNum", "NT$" + fmt(Math.min(net, G)) + " / NT$" + fmt(G));
       $("gBar").style.width = (Math.max(0, Math.min(1, net / G)) * 100) + "%";
       put("gNote", net >= G ? "這個月要存的已經賺到了，之後賺的 NT$" + fmt(net - G) + " 都是可以花的。"
-        : gRate > 0 && hit < mi.to ? "照目前的速度，" + md(dateKey(hit)) + "（" + WEEK[new Date(hit).getDay()] + "）" + hm(hit) + " 左右賺夠這個月要存的，之後賺的都是可以花的。"
+        : hit > 0 ? "照目前的速度，" + md(dateKey(hit)) + "（" + WEEK[new Date(hit).getDay()] + "）" + hm(hit) + " 左右賺夠這個月要存的，之後賺的都是可以花的。"
         : "這個月預估實領 NT$" + fmt(full) + "，離目標還差 NT$" + fmt(G - full) + "。");
-      put("gDay", "今天這一份 NT$" + fmt(gd) + "：" + (total >= gd ? "已經賺到了。" : "還差 NT$" + fmt(gd - total) + "。"));
+      put("gDay", T === "off" ? "今天放假，沒有要賺的這一份。" : "今天這一份 NT$" + fmt(gd) + "：" + (total >= gd ? "已經賺到了。" : "還差 NT$" + fmt(gd - total) + "。"));
     }
 
     // The year so far (only worked out while its card is open)
@@ -1144,9 +1143,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     }
     var pension = mi.pension;
     var sd = cfg.startDate ? parseDay(cfg.startDate) : null;
-    var split = "平均分到這個月的 " + mi.days + " 天，放假也算，每天累積 NT$" + fmt(mi.pay / mi.days) + "（已過 " + Math.floor(frac * mi.days) + "/" + mi.days + " 天）。";
+    var split = "平均分到這個月的 " + mi.days + " 個上班日，放假和國定假日不算，每個上班日累積 NT$" + fmt(mi.days ? mi.pay / mi.days : 0) + "（已過 " + Math.floor(done) + "/" + mi.days + " 天）。";
     var lead = mi.share === 0 ? (sd.getMonth() + 1) + "/" + sd.getDate() + " 到職後才開始累積。"
-      : mi.first ? "這個月從 " + (sd.getMonth() + 1) + "/" + sd.getDate() + " 到職，在職 " + mi.days + " 天：月薪按 " + fmt(cfg.salary) + " × " + mi.days + " ÷ 30 = NT$" + fmt(mi.pay) +
+      : mi.first ? "這個月從 " + (sd.getMonth() + 1) + "/" + sd.getDate() + " 到職，在職 " + mi.days + " 個上班日：月薪按 " + fmt(cfg.salary) + " × " + mi.days + " ÷ " + mi.wdAll + " = NT$" + fmt(mi.pay) +
         " 計，" + split + "勞保按天數計 NT$" + fmt(mi.labor) + "，健保月底在職就收整月 NT$" + fmt(mi.health) + "。"
       : "月薪 NT$" + fmt(mi.pay) + " " + split;
     if (cy.cut && mi.share > 0) lead +="加班費和請假扣薪結算到每月 " + cy.cut + " 號，" + md(cy.from) + "–" + md(cy.to) + " 的加班和請假在這次發薪日一起算" +
@@ -1209,20 +1208,49 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     });
     return s;
   }
-  // This month's pay: first month prorated as 在職日數 ÷ 30 (labor insurance and pension too); health insurance is a full month.
-  // It accrues evenly over the calendar days from `from` to `to` (月薪 ÷ 30 a day; 1/28–1/31 of it in other month lengths).
+  // This month's pay, spread over its workdays (`days` from `from` of `wdAll`, as planned() schedules them: national holidays off):
+  // the first month's salary is prorated by workdays on the payroll; labor insurance and pension by 在職日數 ÷ 30; health insurance is a full month.
   function monthInfo(day) {
     var y = day.getFullYear(), m = day.getMonth(), sMs = startMs();
     var ms0 = +new Date(y, m, 1), ms1 = +new Date(y, m + 1, 1), from = Math.max(ms0, sMs);
-    var first = sMs > ms0 && sMs < ms1, days = Math.round((ms1 - from) / 864e5);
-    var share = sMs >= ms1 ? 0 : first ? Math.min(1, days / 30) : 1;
+    var first = sMs > ms0 && sMs < ms1, wdAll = workDaysIn(ms0, ms1), days = sMs >= ms1 ? 0 : workDaysIn(from, ms1);
+    var share = sMs >= ms1 || !wdAll ? 0 : first ? days / wdAll : 1;
+    var ishare = sMs >= ms1 ? 0 : first ? Math.min(1, Math.round((ms1 - from) / 864e5) / 30) : 1;
     var ins = insurance(), pay = cfg.salary * share;
-    var o = { first: first, days: days, share: share, pay: pay, from: from, to: ms1,
-      labor: ins.labor * share, health: share > 0 ? ins.health : 0, pension: ins.pension * share,
-      welfare: pay * (cfg.welfare || 0) / 100, self: ins.pg * share * (cfg.selfPension || 0) / 100 };
-    o.daily = share > 0 ? cfg.salary / 30 : 0;   // the meter's day: 月薪 ÷ 30, workday or not
+    var o = { first: first, days: days, wdAll: wdAll, share: share, pay: pay, from: from, to: ms1,
+      labor: ins.labor * ishare, health: ishare > 0 ? ins.health : 0, pension: ins.pension * ishare,
+      welfare: pay * (cfg.welfare || 0) / 100, self: ins.pg * ishare * (cfg.selfPension || 0) / 100 };
+    o.daily = share > 0 ? cfg.salary / wdAll : 0;   // the meter's day: 月薪 ÷ the month's workdays
     o.net = pay > 0 ? Math.max(0, (pay - o.labor - o.health - o.welfare - o.self) / pay) : 1;
     return o;
+  }
+  // Workdays as planned() schedules them, from midnight ms0 up to ms1
+  function workDaysIn(ms0, ms1) {
+    var n = 0;
+    for (var d = new Date(ms0); +d < ms1; d.setDate(d.getDate() + 1)) if (planned(dateKey(+d)).type === "normal") n++;
+    return n;
+  }
+  // The month's workdays done by t: whole past ones, and the share of paid hours so far of one under way
+  function workedDays(mi, t) {
+    var n = 0;
+    for (var d = new Date(mi.from); +d < mi.to && +d <= t; d.setDate(d.getDate() + 1)) {
+      var p = planned(dateKey(+d));
+      if (p.type !== "normal") continue;
+      var sh = shiftFor(d, p);
+      n += sh.regMs > 0 ? Math.min(sh.regMs, rawWorked(sh, Math.min(t, sh.e))) / sh.regMs : (t >= sh.e ? 1 : 0);
+    }
+    return n;
+  }
+  // When `goal` of the month's workdays will be done (about: linear over the shift, lunch ignored); 0 if the month has fewer
+  function whenWorked(mi, goal) {
+    var n = 0;
+    for (var d = new Date(mi.from); +d < mi.to; d.setDate(d.getDate() + 1)) {
+      var p = planned(dateKey(+d));
+      if (p.type !== "normal") continue;
+      if (n + 1 >= goal) { var sh = shiftFor(d, p); return sh.s + Math.max(0, goal - n) * (sh.e - sh.s); }
+      n++;
+    }
+    return 0;
   }
   // Overtime and allowances paid on this month's payday: (cut + 1) of last month to cut of this month
   function otCycle(now) {
