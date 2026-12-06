@@ -1,5 +1,6 @@
 {
   "name": "salary-meter",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
