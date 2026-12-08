@@ -223,3 +223,34 @@ test("the first month is prorated by workdays on the payroll", async () => {
   assert.equal(await p.page.textContent("#mBase"), "NT$37,714"); // 72,000 × 11/21
   await p.close();
 });
+
+test("insurance follows the year's table: 勞保 12.5% in 2026, 13% from 2027", async () => {
+  // 月薪 72,000: 勞保 45,800 (top grade), 健保 72,800; month done, so the whole month's share shows
+  const ins = { labor: 0, health: 0, dependents: 0, net: true };
+  const dec = await open(cfgWith({ date: "2026-12-31" }, { ins }), "2026-12-31T20:00:00");
+  assert.equal(await dec.page.textContent("#mIns"), "−NT$2,274"); // 45,800 × 12.5% × 20% = 1,145 + 72,800 × 5.17% × 30% = 1,129
+  await dec.close();
+  const jan = await open(cfgWith({ date: "2027-01-30", type: "off" }, { ins }), "2027-01-30T10:00:00");
+  assert.equal(await jan.page.textContent("#mIns"), "−NT$2,320"); // 45,800 × 13% × 20% = 1,191 + 1,129
+  assert.deepEqual(jan.errors, []);
+  await jan.close();
+  // 2027's first grade is the new minimum wage, 30,900
+  const low = await open(cfgWith({ date: "2027-01-05" }, { salary: 30000 }), "2027-01-05T10:00:00");
+  assert.equal(await low.page.getAttribute("#insLabor", "placeholder"), "自動：30,900");
+  assert.equal(await low.page.getAttribute("#insHealth", "placeholder"), "自動：30,900");
+  await low.close();
+});
+
+test("with take-home on, the day's pay under the meter is take-home too", async () => {
+  // (72,000 − 1,145 − 1,129 − 360 福利金) ÷ 22 = 3,153
+  const p = await open(cfgWith({ date: "2026-12-02" }, { ins: { labor: 0, health: 0, dependents: 0, net: true } }), "2026-12-02T10:00:00");
+  assert.equal(await p.page.textContent("#perDay"), "3,153");
+  assert.equal(await p.page.textContent("#perDayLabel"), "實領日薪");
+  await p.close();
+});
+
+test("the settings' cut-off note follows the chosen day", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }, { otCut: 25 }), "2026-12-02T10:00:00");
+  assert.match(await p.page.textContent("#cutHint"), /結算到 25 號，代表上月 26 日到本月 25 日/);
+  await p.close();
+});
