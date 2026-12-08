@@ -254,3 +254,23 @@ test("the settings' cut-off note follows the chosen day", async () => {
   assert.match(await p.page.textContent("#cutHint"), /結算到 25 號，代表上月 26 日到本月 25 日/);
   await p.close();
 });
+
+test("ticking another weekday as a workday updates the day's pay right away", async () => {
+  // Wednesday 12/2; with Saturdays December has 26 workdays: 72,000 ÷ 26
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  assert.equal(await p.page.textContent("#perDay"), "3,273");
+  await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; });
+  await p.page.locator("#workDays input").nth(6).check();
+  await p.page.clock.runFor(1000);
+  assert.equal(await p.page.textContent("#perDay"), "2,769");
+  await p.close();
+});
+
+test("leaving early without leave still pays the whole day, like the month card", async () => {
+  const punch = +at("2026-12-02T14:00:00");
+  const p = await open(cfgWith({ date: "2026-12-02", punch }), "2026-12-02T20:00:00");
+  await p.page.clock.runFor(5000);
+  assert.match(await p.page.getAttribute("#earned", "aria-label"), /^NT\$3272\.73，/); // 72,000 ÷ 22
+  assert.match((await p.read()).split, /今天的份都入帳了/);
+  await p.close();
+});
