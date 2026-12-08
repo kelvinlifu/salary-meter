@@ -576,6 +576,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       save();
       // today's own weekday changed: follow it right away (the shift rotation, when set, decides instead)
       if (!(cfg.cycle.days.length && cfg.cycle.start) && d === parseDay(todayKey()).getDay()) setToday({ type: box.checked ? "normal" : "off" });
+      else refresh();                                // the month's workdays changed: the day's pay with them
     });
     l.appendChild(box); l.appendChild(document.createTextNode("週" + name));
     $("workDays").appendChild(l);
@@ -700,6 +701,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   function cycleChanged() {
     save(); renderCycle();
     if (cfg.cycle.days.length && cfg.cycle.start) { var p = planned(todayKey()); setToday({ type: p.type, shift: p.shift }); }
+    else refresh();
   }
   $("cycLen").value = cfg.cycle.days.length;
   $("cycStart").value = cfg.cycle.start;
@@ -878,8 +880,10 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var ot = floorUnit(otRaw(sh, t, td), exact);
     var r = { base: 0, extra: 0, ot: ot, deduct: 0 };
     if (T === "normal") {
-      var lost = leaveIn(sh, sh.s, Math.min(t, sh.fe, sh.e)) * (1 - sh.leaveRatio);
-      r.base = sh.regMs > 0 ? daily * Math.max(0, Math.min(w, sh.regMs) - lost) / sh.regMs * netFactor(mi) : 0;
+      // Punched out early without leave: the whole day still pays, as the month card counts it; leave is what deducts
+      var whole = sh.punched && t >= sh.fe, upTo = whole ? sh.e : Math.min(t, sh.fe, sh.e);
+      var lost = leaveIn(sh, sh.s, upTo) * (1 - sh.leaveRatio);
+      r.base = sh.regMs > 0 ? daily * Math.max(0, (whole ? sh.regMs : Math.min(w, sh.regMs)) - lost) / sh.regMs * netFactor(mi) : 0;
       r.deduct = Math.round(sh.leaveMs / H * cfg.salary / 240 * (1 - sh.leaveRatio));   // 月薪 ÷ 240 per hour
       r.extra = tiered(ot, RULES.normal, hourly);
     } else if (T === "rest") {
@@ -899,7 +903,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var hourly = cfg.salary / 240, T = cfg.today.type;
     var hb = "加班基準時薪 = 月薪 ÷ 240 = <b>NT$" + fmt(hourly) + "</b>。";
     var u = "加班以 <b>" + cfg.otUnit + " 分鐘</b>為單位，未滿不計。";
-    if (T === "normal") return "平日加班：過了表定下班時間就開始算，前 2 小時 <b>×1.34</b>（NT$" + fmt(hourly * 4 / 3) + "/時），第 3–4 小時 <b>×1.67</b>（NT$" + fmt(hourly * 5 / 3) + "/時）。" + u + hb;
+    if (T === "normal") return "平日加班：過了表定下班時間就開始算，前 2 小時 <b>×1.34</b>（NT$" + fmt(hourly * 4 / 3) + "/時），第 3–4 小時 <b>×1.67</b>（NT$" + fmt(hourly * 5 / 3) + "/時）。" + u + hb + "提早按「我下班了」照領整天，要扣薪請在「調整今天」填請假。";
     if (T === "rest") return "休息日出勤：月薪照領，這天賺的全部是額外收入。前 2 小時 <b>×1.34</b>，第 3–8 小時 <b>×1.67</b>，第 9–12 小時 <b>×2.67</b>。" + u + hb;
     if (T === "holiday") return "國定假日或例假日出勤：8 小時內<b>加發一日工資</b>（月薪 ÷ 30 = NT$" + fmt(cfg.salary / 30) + "），跳表會在表定時間內平均累積，提早下班也算一整天；超過 8 小時再依 ×1.34、×1.67 計算。" + u + "例假日出勤還應給補假。";
     if (T === "duty") return "值班不一定算工作時間，多半是領公司訂的<b>值班津貼</b>。上面填這一班的津貼，跳表會在表定時間內平均累積。如果值班其實是在做正常工作，請改選休息日或國定假日。";
