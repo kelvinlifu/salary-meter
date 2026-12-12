@@ -259,7 +259,7 @@ test("ticking another weekday as a workday updates the day's pay right away", as
   // Wednesday 12/2; with Saturdays December has 26 workdays: 72,000 ÷ 26
   const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
   assert.equal(await p.page.textContent("#perDay"), "3,273");
-  await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; });
+  await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; document.getElementById("setWork").open = true; });
   await p.page.locator("#workDays input").nth(6).check();
   await p.page.clock.runFor(1000);
   assert.equal(await p.page.textContent("#perDay"), "2,769");
@@ -272,5 +272,61 @@ test("leaving early without leave still pays the whole day, like the month card"
   await p.page.clock.runFor(5000);
   assert.match(await p.page.getAttribute("#earned", "aria-label"), /^NT\$3272\.73，/); // 72,000 ÷ 22
   assert.match((await p.read()).split, /今天的份都入帳了/);
+  await p.close();
+});
+
+test("復原 after 我下班了 puts the overtime back on the meter", async () => {
+  // 19:00, overtime confirmed: 1 hour in at ×4/3 = 400
+  const p = await open(cfgWith({ date: "2026-11-18", otConfirmed: true }), "2026-11-18T19:00:00");
+  assert.equal((await p.read()).status, "加班中");
+  await p.page.click("#punchBtn");
+  await p.page.clock.runFor(1000);
+  assert.equal((await p.read()).status, "已下班");
+  assert.match(await p.page.textContent("#toast"), /打卡下班 19:00.*復原/);
+  await p.page.click("#toastUndo");
+  await p.page.clock.runFor(1000);
+  assert.equal((await p.read()).status, "加班中");
+  const today = await p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")).today);
+  assert.equal(today.punch, 0);
+  assert.equal(today.otConfirmed, true);
+  // still counting: half an hour later the second unit has landed (1.5 hours × 300 × 4/3)
+  await p.page.clock.runFor(30 * 60e3);
+  assert.match((await p.read()).split, /加班費 600/);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("復原 after tapping 放假 puts the workday back; the button goes after 5 seconds", async () => {
+  const p = await open(cfgWith({ date: "2026-11-18" }), "2026-11-18T10:00:00");
+  await p.page.locator("#types button", { hasText: "放假" }).click();
+  await p.page.clock.runFor(500);
+  assert.equal((await p.read()).status, "放假中");
+  await p.page.click("#toastUndo");
+  await p.page.clock.runFor(500);
+  assert.equal((await p.read()).status, "跳表中");
+  assert.equal(await p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")).today.type), "normal");
+  // a second change: no tap on 復原, it disappears with the toast
+  await p.page.locator("#types button", { hasText: "放假" }).click();
+  await p.page.clock.runFor(6000);
+  assert.equal(await p.page.locator("#toastUndo").count(), 0);
+  assert.equal((await p.read()).status, "放假中");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("settings are grouped, each summary showing the current values", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }, { payDay: 0 }), "2026-12-02T10:00:00");
+  const open_ = (id) => p.page.evaluate((i) => document.getElementById(i).open, id);
+  assert.equal(await open_("setPay"), true);
+  for (const id of ["setWork", "setIns", "setShift", "setBk"]) assert.equal(await open_(id), false);
+  assert.equal(await p.page.textContent("#sumPay"), "月薪 72,000 · 每月最後工作日發薪");
+  assert.equal(await p.page.textContent("#sumWork"), "上班日 週一、二、三、四、五");
+  assert.equal(await p.page.textContent("#sumBk"), "上次匯出 2026-11-19");
+  await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; });
+  await p.page.fill("#payDay", "5");
+  await p.page.fill("#salary", "45000");
+  await p.page.clock.runFor(500);
+  assert.equal(await p.page.textContent("#sumPay"), "月薪 45,000 · 每月 5 號發薪");
+  assert.deepEqual(p.errors, []);
   await p.close();
 });
