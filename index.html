@@ -707,8 +707,10 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       on = v >= 0; if (on) shift = v;
     } else on = cfg.workDays.indexOf(d.getDay()) >= 0;
     type = on ? "normal" : "off";
-    // National holidays aren't workdays for the day's pay: 放假 on the weekday rule; a rotation's shift that falls on one is worked holiday pay (勞基法 §39)
-    if (PAY_HOLIDAYS.indexOf(k) >= 0 && on) type = n && c.start ? "holiday" : "off";
+    // National holidays aren't workdays for the day's pay: 放假 on the weekday rule (the government's days off, 補假 included);
+    // on a rotation, a shift on the holiday's own date is worked holiday pay (勞基法 §39), and the 補假 weekday is an ordinary shift
+    var rota = n && c.start;
+    if (on && (rota ? HOLIDAY_DATES : PAY_HOLIDAYS).indexOf(k) >= 0) type = rota ? "holiday" : "off";
     return { type: type, shift: shift, punch: 0, otConfirmed: false, dutyPay: cfg.today.dutyPay, leave: { kind: "", from: "", to: "" } };
   }
   function tdOf(k) { return cfg.today.date === k ? cfg.today : planned(k); }
@@ -1060,7 +1062,14 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       if (prec && !psh.punched && psh.confirmed) prec.punch = psh.cap;
       if (prec) log[cfg.today.date] = prec; else delete log[cfg.today.date];
       saveLog(); renderLog();
-      Object.assign(cfg.today, planned(key)); cfg.today.date = key;
+      // A day filled in ahead with 補登 (e.g. 事假 next Monday) starts as it was saved, not as planned, so its leave isn't wiped
+      var lr = log[key], ntd = planned(key);
+      if (lr && typeof lr === "object") {
+        ntd = { type: lr.type, shift: lr.shift, punch: 0, otConfirmed: false, dutyPay: lr.dutyPay, leave: Object.assign({ kind: "", from: "", to: "" }, lr.leave) };
+        // The punch-out filled in stays (rest-day hours, overtime), except a workday's at or before its end, which pays nothing extra and would mark the day 已打卡 from the start
+        if (lr.type !== "normal" || lr.punch > shiftFor(parseDay(key), ntd).e) ntd.punch = lr.punch;
+      }
+      Object.assign(cfg.today, ntd); cfg.today.date = key;
       save(); renderToday(); $("rule").innerHTML = ruleText(); sh = currentShift(now);
     }
     if (dateKey(t).slice(0, 7) !== logYm) renderLog(); // a new month: drop last month's records from the list
@@ -1276,6 +1285,11 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     '2026-04-03', '2026-04-06', '2026-05-01', '2026-06-19', '2026-09-25', '2026-09-28', '2026-10-09', '2026-10-26', '2026-12-25',
     '2027-01-01', '2027-02-04', '2027-02-05', '2027-02-08', '2027-02-09', '2027-02-10', '2027-03-01', '2027-04-05', '2027-04-06', '2027-04-30',
     '2027-06-09', '2027-09-15', '2027-09-28', '2027-10-11', '2027-10-25', '2027-12-24', '2027-12-31'];
+  // The holidays' own dates, weekend ones included (PAY_HOLIDAYS has the weekday 補假 instead): what a shift rotation pays holiday pay on
+  var HOLIDAY_DATES = ['2026-01-01', '2026-02-15', '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19', '2026-02-28',
+    '2026-04-04', '2026-04-05', '2026-05-01', '2026-06-19', '2026-09-25', '2026-09-28', '2026-10-10', '2026-10-25', '2026-12-25',
+    '2027-01-01', '2027-02-04', '2027-02-05', '2027-02-06', '2027-02-07', '2027-02-08', '2027-02-28', '2027-04-04', '2027-04-05', '2027-05-01',
+    '2027-06-09', '2027-09-15', '2027-09-28', '2027-10-10', '2027-10-25', '2027-12-25', '2028-01-01'];
   function payday(y, m) {
     var d = cfg.payDay ? new Date(y, m, cfg.payDay) : new Date(y, m + 1, 0);
     while (d.getDay() === 0 || d.getDay() === 6 || PAY_HOLIDAYS.indexOf(dateKey(+d)) >= 0) d.setDate(d.getDate() - 1);
@@ -1488,7 +1502,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var k = editingKey;
     if (!k) return;
     delete log[k]; saveLog();
-    if (k === todayKey()) setToday({ type: "normal", punch: 0, otConfirmed: false, leave: { kind: "", from: "", to: "" } });
+    if (k === todayKey()) setToday(planned(k));   // back to what the day was planned as (a weekend or rotation day off stays 放假)
     renderLog(); closeForm(); tick();
     toast("已刪除 " + k + " 的紀錄");
   });
