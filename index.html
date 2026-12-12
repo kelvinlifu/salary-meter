@@ -1060,7 +1060,14 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       if (prec && !psh.punched && psh.confirmed) prec.punch = psh.cap;
       if (prec) log[cfg.today.date] = prec; else delete log[cfg.today.date];
       saveLog(); renderLog();
-      Object.assign(cfg.today, planned(key)); cfg.today.date = key;
+      // A day filled in ahead with 補登 (e.g. 事假 next Monday) starts as it was saved, not as planned, so its leave isn't wiped
+      var lr = log[key], ntd = planned(key);
+      if (lr && typeof lr === "object") {
+        ntd = { type: lr.type, shift: lr.shift, punch: 0, otConfirmed: false, dutyPay: lr.dutyPay, leave: Object.assign({ kind: "", from: "", to: "" }, lr.leave) };
+        // The punch-out filled in stays (rest-day hours, overtime), except a workday's at or before its end, which pays nothing extra and would mark the day 已打卡 from the start
+        if (lr.type !== "normal" || lr.punch > shiftFor(parseDay(key), ntd).e) ntd.punch = lr.punch;
+      }
+      Object.assign(cfg.today, ntd); cfg.today.date = key;
       save(); renderToday(); $("rule").innerHTML = ruleText(); sh = currentShift(now);
     }
     if (dateKey(t).slice(0, 7) !== logYm) renderLog(); // a new month: drop last month's records from the list
@@ -1488,7 +1495,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var k = editingKey;
     if (!k) return;
     delete log[k]; saveLog();
-    if (k === todayKey()) setToday({ type: "normal", punch: 0, otConfirmed: false, leave: { kind: "", from: "", to: "" } });
+    if (k === todayKey()) setToday(planned(k));   // back to what the day was planned as (a weekend or rotation day off stays 放假)
     renderLog(); closeForm(); tick();
     toast("已刪除 " + k + " 的紀錄");
   });

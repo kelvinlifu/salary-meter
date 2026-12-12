@@ -392,6 +392,35 @@ test("補登 asks first when the punch-out is more than 4 hours past the end", a
   await p.close();
 });
 
+test("事假 filled in ahead with 補登 is still there when its day starts", async () => {
+  const p = await open(cfgWith({ date: "2026-12-11" }), "2026-12-11T10:00:00");
+  await p.page.click("#logAdd");
+  await p.page.fill("#lfDate", "2026-12-14"); // next Monday
+  await p.page.selectOption("#lfLeave", "personal"); // 09:00-18:00, the shift's hours
+  await p.page.click("#logForm button[type=submit]");
+  await p.page.clock.runFor(500);
+  assert.equal((await p.log())["2026-12-14"].deduct, 2400); // 8 hours × 300
+  await p.page.clock.setSystemTime(at("2026-12-14T10:00:00"));
+  await p.page.clock.runFor(1000);
+  assert.equal((await p.read()).status, "請假中");
+  assert.equal((await p.log())["2026-12-14"].deduct, 2400);
+  assert.equal(await p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")).today.leave.kind), "personal");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("deleting today's record on a Saturday puts the day back to 放假, not a workday", async () => {
+  const p = await open(cfgWith({ date: "2026-11-21", type: "rest" }), "2026-11-21T14:00:00");
+  assert.ok((await p.log())["2026-11-21"].extra > 0); // worked on the rest day
+  await p.page.click("#logList li button.linkbtn");
+  await p.page.click("#lfDelete");
+  await p.page.clock.runFor(500);
+  assert.equal((await p.read()).status, "放假中");
+  assert.equal((await p.log())["2026-11-21"], undefined);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("the meter stops redrawing while the amount stands still and starts again when it moves", async () => {
   const label = () => p.page.getAttribute("#earned", "aria-label");
   const p = await open(cfgWith({ date: "2026-11-18" }), "2026-11-18T12:30:00");
