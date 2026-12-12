@@ -1415,7 +1415,8 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   function annualLeave(now) {
     if (!cfg.startDate) return null;
     var sd = parseDay(cfg.startDate);
-    function add(m) { return new Date(sd.getFullYear(), sd.getMonth() + m, sd.getDate()); }
+    // A start on the 29th-31st falls on the month's last day in a month without that day (8/31 → 2/28), not into the next month
+    function add(m) { return new Date(sd.getFullYear(), sd.getMonth() + m, Math.min(sd.getDate(), new Date(sd.getFullYear(), sd.getMonth() + m + 1, 0).getDate())); }
     var n = 0;
     while (add(12 * (n + 1)) <= now) n++;
     var from = n ? add(12 * n) : add(6), to = add(12 * n + 12);

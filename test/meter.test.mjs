@@ -176,6 +176,24 @@ test("before 6 months there is no 特休 yet, and it says when the 3 days start"
   await p.close();
 });
 
+test("特休 from a start on the 29th-31st falls on the month's last day in a month without that day", async () => {
+  const annual = async (startDate, date) => {
+    const p = await open(cfgWith({ date }, { startDate }), `${date}T10:00:00`);
+    await p.page.evaluate(() => { document.getElementById("yearBox").open = true; });
+    await p.page.clock.runFor(1000);
+    const out = [await p.page.textContent("#yAnnualLabel"), await p.page.textContent("#yAnnual")];
+    assert.deepEqual(p.errors, []);
+    await p.close();
+    return out;
+  };
+  // 8/31 + 6 months is 2/28, not 3/3
+  assert.deepEqual(await annual("2026-08-31", "2026-11-18"), ["特休", "到職滿半年（2027/2/28）起有 3 天"]);
+  // 5/31 + 6 months is 11/30: the 3 days start that day, not 12/1
+  assert.deepEqual(await annual("2026-05-31", "2026-11-30"), ["特休（2026/11/30–2027/5/30）", "剩 3 天（共 3 天，已請 0 小時）"]);
+  // 2/29's anniversaries are 2/28 in other years, not 3/1
+  assert.deepEqual(await annual("2024-02-29", "2026-11-18"), ["特休（2026/2/28–2027/2/27）", "剩 10 天（共 10 天，已請 0 小時）"]);
+});
+
 test("leave after the 20th is deducted on next month's payday, like overtime", async () => {
   const rec = (kind, deduct) => ({ type: "normal", shift: 0, punch: 0, leave: { kind, from: "09:00", to: "18:00" }, ot: 0, extra: 0, deduct });
   const log = { "2026-11-18": rec("personal", 1333), "2026-11-23": rec("sick", 1200) };
