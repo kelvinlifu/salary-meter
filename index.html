@@ -721,6 +721,16 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     return { type: type, shift: shift, punch: 0, otConfirmed: false, dutyPay: cfg.today.dutyPay, leave: { kind: "", from: "", to: "" } };
   }
   function tdOf(k) { return cfg.today.date === k ? cfg.today : planned(k); }
+  // What a new shift-day starts as: a day filled in ahead with 補登 (e.g. 事假 next Monday) as it was saved, so its leave isn't wiped; else planned()
+  function dayStart(k) {
+    var lr = log[k], td = planned(k);
+    if (lr && typeof lr === "object") {
+      td = { type: lr.type, shift: lr.shift, punch: 0, otConfirmed: false, dutyPay: lr.dutyPay, leave: Object.assign({ kind: "", from: "", to: "" }, lr.leave) };
+      // The punch-out filled in stays (rest-day hours, overtime), except a workday's at or before its end, which pays nothing extra and would mark the day 已打卡 from the start
+      if (lr.type !== "normal" || lr.punch > shiftFor(parseDay(k), td).e) td.punch = lr.punch;
+    }
+    return td;
+  }
   function renderCycle() {
     var box = $("cycDays"); box.innerHTML = "";
     cfg.cycle.days.forEach(function (v, i) {
@@ -1080,21 +1090,15 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
         if (hrec) log[dk] = hrec;
       }
       saveLog(); renderLog();
-      // A day filled in ahead with 補登 (e.g. 事假 next Monday) starts as it was saved, not as planned, so its leave isn't wiped
-      var lr = log[key], ntd = planned(key);
-      if (lr && typeof lr === "object") {
-        ntd = { type: lr.type, shift: lr.shift, punch: 0, otConfirmed: false, dutyPay: lr.dutyPay, leave: Object.assign({ kind: "", from: "", to: "" }, lr.leave) };
-        // The punch-out filled in stays (rest-day hours, overtime), except a workday's at or before its end, which pays nothing extra and would mark the day 已打卡 from the start
-        if (lr.type !== "normal" || lr.punch > shiftFor(parseDay(key), ntd).e) ntd.punch = lr.punch;
-      }
-      Object.assign(cfg.today, ntd); cfg.today.date = key;
+      Object.assign(cfg.today, dayStart(key)); cfg.today.date = key;
       save(); renderToday(); $("rule").innerHTML = ruleText(); sh = currentShift(now);
     }
     if (dateKey(t).slice(0, 7) !== logYm) renderLog(); // a new month: drop last month's records from the list
     var T = cfg.today.type;
     var nd = parseDay(cfg.today.date); nd.setDate(nd.getDate() + 1);
-    var np = planned(dateKey(+nd)), ns = cfg.shifts[np.shift] || cfg.shifts[0];
-    put("tmrw", np.type === "off" ? "明天休假" : "明天：" + ns.name + " " + ns.start + "–" + ns.end + (np.type === "holiday" ? "（國定假日出勤）" : ""));
+    var np = dayStart(dateKey(+nd)), ns = cfg.shifts[np.shift] || cfg.shifts[0], nl = np.type === "normal" && LEAVES[np.leave.kind];
+    put("tmrw", np.type === "off" ? "明天休假" : "明天：" + ns.name + " " + ns.start + "–" + ns.end +
+      ({ holiday: "（國定假日出勤）", rest: "（休息日加班）", duty: "（值班）" }[np.type] || (nl ? "，" + nl.label + " " + np.leave.from + "–" + np.leave.to : "")));
     put("clock", pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds()));
 
     var r = earnedAt(sh, t), total = r.base + r.extra;
@@ -1699,7 +1703,11 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     running = true; lastFrame = 0; requestAnimationFrame(frame);
   }
 
-  if (!cfg.today.date) cfg.today.date = dateKey(currentShift(new Date()).s);
+  if (!cfg.today.date) {                              // first open: today starts as planned (a Saturday or a holiday as 放假), not as a workday
+    var k0 = dateKey(currentShift(new Date()).s);
+    if (!saved) Object.assign(cfg.today, planned(k0));
+    cfg.today.date = k0;
+  }
   buildShiftSelect();
   renderToday();
   renderLog();

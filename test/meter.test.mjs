@@ -529,6 +529,20 @@ test("今天是 says what tomorrow is", async () => {
   const fri = await open(cfgWith({ date: "2026-12-11" }), "2026-12-11T10:00:00");
   assert.equal(await fri.page.textContent("#tmrw"), "明天休假");
   await fri.close();
+  // tomorrow filled in ahead with 補登: what it will start as, its leave included
+  const ahead = await open(cfgWith({ date: "2026-12-10" }), "2026-12-10T10:00:00", {
+    "2026-12-11": { type: "normal", shift: 0, punch: +at("2026-12-11T18:00:00"), otConfirmed: false, dutyPay: 1500,
+      leave: { kind: "personal", from: "09:00", to: "18:00" }, ot: 0, extra: 0, deduct: 2400 },
+  });
+  assert.equal(await ahead.page.textContent("#tmrw"), "明天：日班 09:00–18:00，事假 09:00–18:00");
+  await ahead.close();
+});
+
+test("the very first open on a Saturday starts as 放假, not a workday", async () => {
+  const p = await open(null, "2026-11-21T10:00:00");
+  assert.equal((await p.read()).status, "放假中");
+  assert.deepEqual(p.errors, []);
+  await p.close();
 });
 
 test("取消打卡 beside the punch-out puts the question back", async () => {
