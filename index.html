@@ -300,6 +300,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .m-ot b { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 500; }
 .m-ot b.o { color: var(--ot); }
 .goal-bar.m-otbar { height: 6px; margin: -6px 0 0; }
+#mHol { margin-top: 10px; }
 .goal-bar i.o { background: var(--ot); }
 .payday { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 8px 0 6px; padding: 10px 12px; border-radius: 10px; background: var(--bill-soft); }
 .payday span { color: var(--muted); font-size: .9rem; }
@@ -374,6 +375,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     <div class='payday' id='payday'><span id='pdLabel'>下次發薪</span><b id='pdDate'>--</b></div>
     <div class="m-ot"><span>本月加班<small>（上限 46 小時）</small></span><b id="mOt">0 / 46 小時</b></div>
     <div class="goal-bar m-otbar"><i id="mOtBar"></i></div>
+    <p class="hint" id="mHol" hidden></p>
     <details class="more"><summary id="mSum">明細</summary>
     <dl class="ledger">
       <div><dt>月薪（每天累積）</dt><dd id="mBase">NT$0</dd></div>
@@ -1200,6 +1202,10 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     $("mOt").classList.toggle("o", m.ot > 46 * H);
     $("mOtBar").style.width = (Math.min(1, m.ot / (46 * H)) * 100) + "%";
     $("mOtBar").classList.toggle("o", m.ot > 40 * H);   // red from 40 hours, before the cap is reached
+    // PAY_HOLIDAYS stops at its last year: past it, say so instead of guessing the holidays
+    var holLast = +PAY_HOLIDAYS[PAY_HOLIDAYS.length - 1].slice(0, 4), noHol = now.getFullYear() > holLast;
+    $("mHol").hidden = !noHol;
+    if (noHol) put("mHol", now.getFullYear() + " 年的國定假日還沒加進來，這個月的國定假日會先當一般日子算，國定假日的工資不會自動多算；遇到國定假日，在「今天是」改成放假或國定假日出勤就好。");
 
     // Saving goal: the month's take-home so far against what you want to put aside
     var G = cfg.saveGoal || 0;
