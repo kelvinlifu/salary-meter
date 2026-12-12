@@ -470,3 +470,96 @@ test("past the last year of national holidays, the month card says they aren't i
   assert.deepEqual(p.errors, []);
   await p.close();
 });
+
+test("on a shift rotation, a holiday shift on a day the app wasn't opened still earns its holiday pay", async () => {
+  // 日班, 日班, off, off from 2026-12-24: 12/25 (聖誕節／行憲紀念日) is the second 日班; last opened 12/24, next opened 12/26
+  const cycle = { start: "2026-12-24", days: [0, 0, -1, -1] };
+  const p = await open(cfgWith({ date: "2026-12-24" }, { cycle }), "2026-12-26T10:00:00");
+  const rec = (await p.log())["2026-12-25"];
+  assert.equal(rec.type, "holiday");
+  assert.equal(rec.extra, 2400); // one extra day: 72,000 ÷ 30
+  assert.equal((await p.read()).status, "放假中");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("moving today's 補登 record to another date takes its leave off today", async () => {
+  const p = await open(cfgWith({ date: "2026-12-10" }), "2026-12-10T10:00:00");
+  await p.page.click("#logAdd");
+  await p.page.fill("#lfDate", "2026-12-10"); // meant for tomorrow, picked today by mistake
+  await p.page.selectOption("#lfLeave", "personal"); // 09:00-18:00
+  await p.page.click("#logForm button[type=submit]");
+  await p.page.clock.runFor(500);
+  assert.equal((await p.log())["2026-12-10"].deduct, 2400);
+  await p.page.click("#logList li button.linkbtn");
+  await p.page.fill("#lfDate", "2026-12-11");
+  await p.page.click("#logForm button[type=submit]");
+  await p.page.clock.runFor(1000);
+  assert.equal((await p.log())["2026-12-10"], undefined);
+  assert.equal((await p.log())["2026-12-11"].deduct, 2400);
+  assert.equal(await p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")).today.leave.kind), "");
+  assert.equal((await p.read()).status, "跳表中");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("補登 starts as the picked day was planned: its shift, its end and a day off as 休息日", async () => {
+  // 日輪, 日輪, 夜輪, 夜輪, off, off from 2026-12-21; today 12/23 is 夜輪
+  const cycle = { start: "2026-12-21", days: [1, 1, 2, 2, -1, -1] };
+  const p = await open(cfgWith({ date: "2026-12-23", shift: 2 }, { cycle }), "2026-12-23T10:00:00");
+  await p.page.click("#logAdd");
+  assert.equal(await p.page.inputValue("#lfDate"), "2026-12-22"); // yesterday, a 日輪
+  assert.equal(await p.page.inputValue("#lfShift"), "1");
+  assert.equal(await p.page.inputValue("#lfPunch"), "19:30");
+  await p.page.fill("#lfDate", "2026-12-24");
+  assert.equal(await p.page.inputValue("#lfShift"), "2");
+  assert.equal(await p.page.inputValue("#lfPunch"), "07:30");
+  assert.equal(await p.page.inputValue("#lfType"), "normal");
+  await p.page.fill("#lfDate", "2026-12-25");
+  assert.equal(await p.page.inputValue("#lfType"), "rest");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("今天是 says what tomorrow is", async () => {
+  const cycle = { start: "2026-12-21", days: [1, 1, 2, 2, -1, -1] };
+  const rota = await open(cfgWith({ date: "2026-12-22", shift: 1 }, { cycle }), "2026-12-22T10:00:00");
+  assert.equal(await rota.page.textContent("#tmrw"), "明天：夜輪 19:30–07:30");
+  await rota.close();
+  const fri = await open(cfgWith({ date: "2026-12-11" }), "2026-12-11T10:00:00");
+  assert.equal(await fri.page.textContent("#tmrw"), "明天休假");
+  await fri.close();
+});
+
+test("取消打卡 beside the punch-out puts the question back", async () => {
+  const p = await open(cfgWith({ date: "2026-11-18", punch: +at("2026-11-18T19:00:00") }), "2026-11-18T19:30:00");
+  assert.equal((await p.read()).status, "已下班");
+  await p.page.click("#punchUndo");
+  await p.page.clock.runFor(500);
+  assert.equal((await p.read()).status, "下班了嗎？");
+  assert.equal(await p.page.isVisible("#punchUndo"), false);
+  assert.equal(await p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")).today.punch), 0);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("a day left at 下班了嗎？ asks the next day, and 補登 opens on it", async () => {
+  const p = await open(cfgWith({ date: "2026-12-10" }), "2026-12-11T10:00:00");
+  assert.equal(await p.page.isVisible("#missRow"), true);
+  assert.equal(await p.page.textContent("#missText"), "昨天沒回答有沒有加班，要補登嗎？");
+  await p.page.click("#missAdd");
+  assert.equal(await p.page.isVisible("#missRow"), false);
+  assert.equal(await p.page.isVisible("#logForm"), true);
+  assert.equal(await p.page.inputValue("#lfDate"), "2026-12-10");
+  assert.equal(await p.page.inputValue("#lfShift"), "0");
+  await p.page.fill("#lfPunch", "20:00");
+  await p.page.click("#logForm button[type=submit]");
+  await p.page.clock.runFor(500);
+  assert.equal((await p.log())["2026-12-10"].extra, 800); // 2 × 300 × 4/3
+  assert.deepEqual(p.errors, []);
+  await p.close();
+  // punched out: nothing to ask
+  const punched = await open(cfgWith({ date: "2026-12-10", punch: +at("2026-12-10T18:00:00") }), "2026-12-11T10:00:00");
+  assert.equal(await punched.page.isVisible("#missRow"), false);
+  await punched.close();
+});

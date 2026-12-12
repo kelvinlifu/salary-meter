@@ -256,6 +256,8 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .punch-btn[data-armed="true"] { background: var(--ot); border-color: var(--ot); color: #fff; font-weight: 700; }
 .punch-info { font-size: .9rem; color: var(--muted); }
 .punch-info b { color: var(--ink); font-family: var(--font-num); font-weight: 500; }
+#punchUndo { padding: 10px 2px; }
+#tmrw { margin-top: 8px; }
 .linkbtn { font: inherit; font-size: .85rem; background: none; border: none; color: var(--bill); cursor: pointer; padding: 10px 4px; min-height: 44px; text-decoration: underline; }
 .pending { font-size: .85rem; color: var(--meter-dim); margin: -6px 0 0; font-variant-numeric: tabular-nums; }
 .pending b { font-family: var(--font-num); font-weight: 500; color: var(--ot); }
@@ -341,18 +343,23 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     <div class="bar-legend"><span id="lStart">09:00</span><span id="lEnd">18:00</span></div>
     <div class="punch">
       <button type="button" class="punch-btn" id="punchBtn">我下班了</button>
-      <span class="punch-info" id="punchInfo"></span>
+      <span><span class="punch-info" id="punchInfo"></span> <button type="button" class="linkbtn" id="punchUndo" hidden>取消打卡</button></span>
     </div>
     <div class="ask" id="askRow" hidden>
       <p id="askText">已經過了表定下班時間，你還在加班嗎？</p>
       <div class="ask-btns"><button type="button" class="punch-btn ot" id="askOt">還在加班</button><button type="button" class="ghost-btn" id="askLeft">我已經下班了</button></div>
       <p class="hint">沒回答就不算加班。按「還在加班」會從表定下班時間開始算。</p>
     </div>
+    <div class="ask" id="missRow" hidden>
+      <p id="missText"></p>
+      <div class="ask-btns"><button type="button" class="punch-btn" id="missAdd">補登</button><button type="button" class="ghost-btn" id="missNo">沒有加班</button></div>
+    </div>
   </section>
 
   <section class="card">
     <h2>今天是</h2>
     <div class="seg" role="radiogroup" aria-label="今天的出勤類型" id="types"></div>
+    <p class="hint" id="tmrw"></p>
     <details class="more" id="adjBox"><summary id="adjSum">調整今天</summary>
     <div class="form">
       <label>班別<select id="shiftSel"></select></label>
@@ -801,6 +808,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     });
   });
   $("punchClear").addEventListener("click", function () { setToday({ punch: 0, otConfirmed: false }); });
+  $("punchUndo").addEventListener("click", function () { setToday({ punch: 0, otConfirmed: false }); });
   $("askOt").addEventListener("click", function () {
     setToday({ otConfirmed: true });
     toast("辛苦了，加班從 " + hm(currentShift(new Date()).e) + " 開始算");
@@ -1061,6 +1069,16 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       var psh = shiftFor(parseDay(cfg.today.date), cfg.today), prec = dayRec(cfg.today, psh, earnedAt(psh, psh.fe));
       if (prec && !psh.punched && psh.confirmed) prec.punch = psh.cap;
       if (prec) log[cfg.today.date] = prec; else delete log[cfg.today.date];
+      // Left at 下班了嗎？ without an answer: offer to fill in the overtime with 補登
+      if (cfg.today.type !== "off" && !psh.punched && !psh.confirmed && !psh.leaveToEnd && psh.s >= startMs()) showMissed(cfg.today.date, copyToday());
+      // Days the app wasn't opened on are settled too: a rotation shift on a holiday still earns its holiday pay
+      var hd = parseDay(cfg.today.date); hd.setDate(hd.getDate() + 1);
+      for (var dk = dateKey(+hd); dk < key; hd.setDate(hd.getDate() + 1), dk = dateKey(+hd)) {
+        var ptd = planned(dk);
+        if (log[dk] || ptd.type !== "holiday") continue;
+        var hsh = shiftFor(parseDay(dk), ptd), hrec = dayRec(ptd, hsh, earnedAt(hsh, hsh.fe, false, ptd));
+        if (hrec) log[dk] = hrec;
+      }
       saveLog(); renderLog();
       // A day filled in ahead with 補登 (e.g. 事假 next Monday) starts as it was saved, not as planned, so its leave isn't wiped
       var lr = log[key], ntd = planned(key);
@@ -1074,6 +1092,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     }
     if (dateKey(t).slice(0, 7) !== logYm) renderLog(); // a new month: drop last month's records from the list
     var T = cfg.today.type;
+    var nd = parseDay(cfg.today.date); nd.setDate(nd.getDate() + 1);
+    var np = planned(dateKey(+nd)), ns = cfg.shifts[np.shift] || cfg.shifts[0];
+    put("tmrw", np.type === "off" ? "明天休假" : "明天：" + ns.name + " " + ns.start + "–" + ns.end + (np.type === "holiday" ? "（國定假日出勤）" : ""));
     put("clock", pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds()));
 
     var r = earnedAt(sh, t), total = r.base + r.extra;
@@ -1179,6 +1200,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     btn.dataset.armed = armed ? "true" : "false";
     btn.dataset.early = t < sh.e ? "true" : "false";   // before the scheduled end it's an exception, so it stays low-key
     btn.textContent = armed ? "還沒到 " + def.end + "，確定提早走？再按一次" : "我下班了";
+    $("punchUndo").hidden = !sh.punched;
     if (sh.punched) put("punchInfo", "已打卡下班 <b>" + hm(sh.fe) + "</b>" + (r.ot > 0 ? "，加班計 <b>" + hours(r.ot) + "</b>" : ""), true);
     else if (canPunch && t >= sh.e) put("punchInfo", "加班結束時按一下");
     else put("punchInfo", "");
@@ -1477,11 +1499,11 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   function openForm(k) {
     editingKey = k || null;
     var v = k ? log[k] : null, rec = v && typeof v === "object" ? v : null;
-    var shiftIdx = rec ? rec.shift : cfg.today.shift, def0 = cfg.shifts[shiftIdx] || cfg.shifts[0];
     $("lfDate").value = k || dateKey(Date.now() - 864e5);
-    $("lfType").value = rec ? rec.type : "normal";
-    $("lfShift").value = shiftIdx;
-    $("lfPunch").value = rec && rec.punch ? hm(rec.punch) : def0.end;
+    if (rec) {
+      $("lfType").value = rec.type; $("lfShift").value = rec.shift;
+      $("lfPunch").value = rec.punch ? hm(rec.punch) : (cfg.shifts[rec.shift] || cfg.shifts[0]).end;
+    } else formPlanned($("lfDate").value);
     $("lfDuty").value = rec ? rec.dutyPay : cfg.today.dutyPay;
     var lv = rec && rec.leave ? rec.leave : { kind: "", from: "", to: "" };
     $("lfLeave").value = lv.kind; $("lfLeaveFrom").value = lv.from; $("lfLeaveTo").value = lv.to;
@@ -1490,12 +1512,41 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     updatePreview();
     $("lfDate").focus();
   }
+  // A new entry starts as the day was planned (or as td says): its type, shift and the shift's end
+  function formPlanned(k, td) {
+    td = td || planned(k);
+    $("lfType").value = { off: "rest", holiday: "holiday", rest: "rest", duty: "duty" }[td.type] || "normal";
+    $("lfShift").value = td.shift;
+    $("lfPunch").value = (cfg.shifts[td.shift] || cfg.shifts[0]).end;
+  }
   function closeForm() { $("logForm").hidden = true; editingKey = null; }
   ["lfDate", "lfType", "lfShift", "lfPunch", "lfDuty", "lfLeave", "lfLeaveFrom", "lfLeaveTo"].forEach(function (id) {
     $(id).addEventListener("input", updatePreview);
     $(id).addEventListener("change", updatePreview);
   });
+  $("lfDate").addEventListener("change", function () {
+    if (editingKey || !$("lfDate").value) return;
+    formPlanned($("lfDate").value); updatePreview();
+  });
   $("logAdd").addEventListener("click", function () { openForm(null); });
+  // A day left at 下班了嗎？ without an answer (seen when the next day starts): offer 補登 for it
+  var missed;
+  function showMissed(k, td) {
+    var d = parseDay(k), y = new Date(); y.setDate(y.getDate() - 1);
+    missed = { key: k, td: td };
+    $("missText").textContent = (k === dateKey(+y) ? "昨天" : md(k) + "（" + WEEK[d.getDay()] + "）") + "沒回答有沒有加班，要補登嗎？";
+    $("missRow").hidden = false;
+  }
+  $("missNo").addEventListener("click", function () { $("missRow").hidden = true; missed = null; });
+  $("missAdd").addEventListener("click", function () {
+    var m = missed;
+    $("missRow").hidden = true; missed = null;
+    if (!m) return;
+    if (log[m.key] && typeof log[m.key] === "object") { openForm(m.key); return; }   // already has a record (leave): fix that one
+    openForm(null);
+    $("lfDate").value = m.key; formPlanned(m.key, m.td); updatePreview();
+    $("lfPunch").focus();
+  });
   $("logMonth").addEventListener("change", function () { renderLog(); });
   $("lfCancel").addEventListener("click", closeForm);
   $("lfDelete").addEventListener("click", function () {
@@ -1510,7 +1561,10 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     ev.preventDefault();
     var f = formDay();
     if (!f || !lateOk(f.sh, f.td.punch)) return;
-    if (editingKey && editingKey !== f.key) delete log[editingKey];
+    if (editingKey && editingKey !== f.key) {
+      delete log[editingKey];
+      if (editingKey === todayKey()) setToday(planned(editingKey));   // like 刪除這筆: today goes back to what it was planned as
+    }
     if (f.key === todayKey()) {
       setToday({ type: f.td.type, shift: f.td.shift, punch: f.td.punch, dutyPay: f.td.dutyPay, otConfirmed: false, leave: f.td.leave });
     } else {
