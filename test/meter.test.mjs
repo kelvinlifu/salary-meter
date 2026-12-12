@@ -529,6 +529,20 @@ test("今天是 says what tomorrow is", async () => {
   const fri = await open(cfgWith({ date: "2026-12-11" }), "2026-12-11T10:00:00");
   assert.equal(await fri.page.textContent("#tmrw"), "明天休假");
   await fri.close();
+  // tomorrow filled in ahead with 補登: what it will start as, its leave included
+  const ahead = await open(cfgWith({ date: "2026-12-10" }), "2026-12-10T10:00:00", {
+    "2026-12-11": { type: "normal", shift: 0, punch: +at("2026-12-11T18:00:00"), otConfirmed: false, dutyPay: 1500,
+      leave: { kind: "personal", from: "09:00", to: "18:00" }, ot: 0, extra: 0, deduct: 2400 },
+  });
+  assert.equal(await ahead.page.textContent("#tmrw"), "明天：日班 09:00–18:00，事假 09:00–18:00");
+  await ahead.close();
+});
+
+test("the very first open on a Saturday starts as 放假, not a workday", async () => {
+  const p = await open(null, "2026-11-21T10:00:00");
+  assert.equal((await p.read()).status, "放假中");
+  assert.deepEqual(p.errors, []);
+  await p.close();
 });
 
 test("取消打卡 beside the punch-out puts the question back", async () => {
@@ -562,4 +576,63 @@ test("a day left at 下班了嗎？ asks the next day, and 補登 opens on it", 
   const punched = await open(cfgWith({ date: "2026-12-10", punch: +at("2026-12-10T18:00:00") }), "2026-12-11T10:00:00");
   assert.equal(await punched.page.isVisible("#missRow"), false);
   await punched.close();
+});
+
+test("a 值班 day doesn't ask about overtime past its end, nor the next day", async () => {
+  const p = await open(cfgWith({ date: "2026-12-10", type: "duty" }), "2026-12-10T18:30:00");
+  assert.equal((await p.read()).status, "已下班");
+  assert.equal(await p.page.isVisible("#askRow"), false);
+  await p.page.clock.setSystemTime(at("2026-12-11T10:00:00"));
+  await p.page.clock.runFor(1000);
+  assert.equal(await p.page.isVisible("#missRow"), false);
+  assert.equal((await p.log())["2026-12-10"].extra, 1500); // the allowance is still settled
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("補登 on a day that already has a record starts from it, so adding overtime keeps its leave", async () => {
+  const p = await open(cfgWith({ date: "2026-12-11" }), "2026-12-11T10:00:00");
+  await p.page.click("#logAdd");
+  await p.page.fill("#lfDate", "2026-12-14");
+  await p.page.selectOption("#lfLeave", "personal"); // 09:00-18:00
+  await p.page.click("#logForm button[type=submit]");
+  await p.page.clock.runFor(500);
+  await p.page.click("#logAdd");
+  await p.page.fill("#lfDate", "2026-12-14");
+  assert.equal(await p.page.inputValue("#lfLeave"), "personal");
+  await p.page.fill("#lfPunch", "20:00");
+  await p.page.click("#logForm button[type=submit]");
+  await p.page.clock.runFor(500);
+  const rec = (await p.log())["2026-12-14"];
+  assert.equal(rec.deduct, 2400);
+  assert.equal(rec.extra, 800); // 2 × 300 × 4/3
+  // another day picked after it doesn't take its leave along
+  await p.page.click("#logAdd");
+  await p.page.fill("#lfDate", "2026-12-14");
+  await p.page.fill("#lfDate", "2026-12-15");
+  assert.equal(await p.page.inputValue("#lfLeave"), "");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("ticking today's weekday on a national holiday keeps it 放假", async () => {
+  const p = await open(cfgWith({ date: "2026-12-25", type: "off" }), "2026-12-25T10:00:00"); // a Friday
+  await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; document.getElementById("setWork").open = true; });
+  await p.page.locator("#workDays input").nth(5).uncheck();
+  await p.page.locator("#workDays input").nth(5).check();
+  await p.page.clock.runFor(500);
+  assert.equal((await p.read()).status, "放假中");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("paydays left this year count next January's when a holiday moves it back into December", async () => {
+  // payday the 1st: 2027-01-01 is a holiday, so January's pay comes on Thursday 2026-12-31
+  const p = await open(cfgWith({ date: "2026-12-12", type: "off" }, { payDay: 1 }), "2026-12-12T10:00:00");
+  await p.page.evaluate(() => { document.getElementById("yearBox").open = true; });
+  await p.page.clock.runFor(500);
+  assert.equal(await p.page.textContent("#yPayLeft"), "1 次");
+  assert.match((await p.read()).payday, /^12\/31/);
+  assert.deepEqual(p.errors, []);
+  await p.close();
 });

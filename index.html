@@ -497,7 +497,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     <p class="hint">預設值是範例，改成你自己的就好。加班費依勞基法第 24、39 條估算，實際以公司規定與薪資單為準。</p>
   </details>
 </div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 (function () {
@@ -613,7 +613,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       if (box.checked) cfg.workDays.push(d);
       save();
       // today's own weekday changed: follow it right away (the shift rotation, when set, decides instead)
-      if (!(cfg.cycle.days.length && cfg.cycle.start) && d === parseDay(todayKey()).getDay()) setToday({ type: box.checked ? "normal" : "off" });
+      if (!(cfg.cycle.days.length && cfg.cycle.start) && d === parseDay(todayKey()).getDay()) setToday({ type: planned(todayKey()).type });   // a national holiday stays 放假
       else refresh();                                // the month's workdays changed: the day's pay with them
     });
     l.appendChild(box); l.appendChild(document.createTextNode("週" + name));
@@ -721,6 +721,16 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     return { type: type, shift: shift, punch: 0, otConfirmed: false, dutyPay: cfg.today.dutyPay, leave: { kind: "", from: "", to: "" } };
   }
   function tdOf(k) { return cfg.today.date === k ? cfg.today : planned(k); }
+  // What a new shift-day starts as: a day filled in ahead with 補登 (e.g. 事假 next Monday) as it was saved, so its leave isn't wiped; else planned()
+  function dayStart(k) {
+    var lr = log[k], td = planned(k);
+    if (lr && typeof lr === "object") {
+      td = { type: lr.type, shift: lr.shift, punch: 0, otConfirmed: false, dutyPay: lr.dutyPay, leave: Object.assign({ kind: "", from: "", to: "" }, lr.leave) };
+      // The punch-out filled in stays (rest-day hours, overtime), except a workday's at or before its end, which pays nothing extra and would mark the day 已打卡 from the start
+      if (lr.type !== "normal" || lr.punch > shiftFor(parseDay(k), td).e) td.punch = lr.punch;
+    }
+    return td;
+  }
   function renderCycle() {
     var box = $("cycDays"); box.innerHTML = "";
     cfg.cycle.days.forEach(function (v, i) {
@@ -897,7 +907,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var y = new Date(now); y.setDate(y.getDate() - 1);
     var yk = dateKey(+y), yest = shiftFor(y, tdOf(yk));
     // still inside last night's shift, or it is the one on the meter and ended without a punch (the "still working?" question is open)
-    var open = cfg.today.date !== yk || yest.punched || yest.leaveToEnd || cfg.today.type === "off" ? yest.fe : yest.cap;
+    var open = cfg.today.date !== yk || yest.punched || yest.leaveToEnd || cfg.today.type === "off" || cfg.today.type === "duty" ? yest.fe : yest.cap;
     if (+now < today.s && +now < open) return yest;
     return today;
   }
@@ -1070,7 +1080,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       if (prec && !psh.punched && psh.confirmed) prec.punch = psh.cap;
       if (prec) log[cfg.today.date] = prec; else delete log[cfg.today.date];
       // Left at 下班了嗎？ without an answer: offer to fill in the overtime with 補登
-      if (cfg.today.type !== "off" && !psh.punched && !psh.confirmed && !psh.leaveToEnd && psh.s >= startMs()) showMissed(cfg.today.date, copyToday());
+      if (cfg.today.type !== "off" && cfg.today.type !== "duty" && !psh.punched && !psh.confirmed && !psh.leaveToEnd && psh.s >= startMs()) showMissed(cfg.today.date, copyToday());
       // Days the app wasn't opened on are settled too: a rotation shift on a holiday still earns its holiday pay
       var hd = parseDay(cfg.today.date); hd.setDate(hd.getDate() + 1);
       for (var dk = dateKey(+hd); dk < key; hd.setDate(hd.getDate() + 1), dk = dateKey(+hd)) {
@@ -1080,21 +1090,15 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
         if (hrec) log[dk] = hrec;
       }
       saveLog(); renderLog();
-      // A day filled in ahead with 補登 (e.g. 事假 next Monday) starts as it was saved, not as planned, so its leave isn't wiped
-      var lr = log[key], ntd = planned(key);
-      if (lr && typeof lr === "object") {
-        ntd = { type: lr.type, shift: lr.shift, punch: 0, otConfirmed: false, dutyPay: lr.dutyPay, leave: Object.assign({ kind: "", from: "", to: "" }, lr.leave) };
-        // The punch-out filled in stays (rest-day hours, overtime), except a workday's at or before its end, which pays nothing extra and would mark the day 已打卡 from the start
-        if (lr.type !== "normal" || lr.punch > shiftFor(parseDay(key), ntd).e) ntd.punch = lr.punch;
-      }
-      Object.assign(cfg.today, ntd); cfg.today.date = key;
+      Object.assign(cfg.today, dayStart(key)); cfg.today.date = key;
       save(); renderToday(); $("rule").innerHTML = ruleText(); sh = currentShift(now);
     }
     if (dateKey(t).slice(0, 7) !== logYm) renderLog(); // a new month: drop last month's records from the list
     var T = cfg.today.type;
     var nd = parseDay(cfg.today.date); nd.setDate(nd.getDate() + 1);
-    var np = planned(dateKey(+nd)), ns = cfg.shifts[np.shift] || cfg.shifts[0];
-    put("tmrw", np.type === "off" ? "明天休假" : "明天：" + ns.name + " " + ns.start + "–" + ns.end + (np.type === "holiday" ? "（國定假日出勤）" : ""));
+    var np = dayStart(dateKey(+nd)), ns = cfg.shifts[np.shift] || cfg.shifts[0], nl = np.type === "normal" && LEAVES[np.leave.kind];
+    put("tmrw", np.type === "off" ? "明天休假" : "明天：" + ns.name + " " + ns.start + "–" + ns.end +
+      ({ holiday: "（國定假日出勤）", rest: "（休息日加班）", duty: "（值班）" }[np.type] || (nl ? "，" + nl.label + " " + np.leave.from + "–" + np.leave.to : "")));
     put("clock", pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds()));
 
     var r = earnedAt(sh, t), total = r.base + r.extra;
@@ -1112,13 +1116,13 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     if (notYet) { state = "notyet"; label = "還沒到職"; }
     else if (T === "off") { state = "rest"; label = "放假中"; }
     else if (t < sh.s) { state = "before"; label = "上班前"; }
-    else if (t >= sh.e && !sh.punched && !sh.confirmed && !sh.leaveToEnd && t < sh.cap) { state = "ask"; label = "下班了嗎？"; }
+    else if (t >= sh.e && !sh.punched && !sh.confirmed && !sh.leaveToEnd && t < sh.cap && T !== "duty") { state = "ask"; label = "下班了嗎？"; }   // 值班 has no overtime to ask about
     else if (t >= sh.fe) { state = "off"; label = "已下班"; }
     else if (sh.le && t >= sh.ls && t < sh.le) { state = "leave"; label = "請假中"; }
     else if (!cfg.lunchPaid && t >= sh.bs && t < sh.be) { state = "lunch"; label = "休息中"; }
     else if (t >= sh.e) { state = "ot"; label = T === "duty" ? "值班中" : "加班中"; }
     else { state = "work"; label = T === "duty" ? "值班中" : (T === "normal" ? "跳表中" : "假日出勤"); }
-    var chip = $("status"); chip.dataset.s = state; chip.textContent = label;
+    $("status").dataset.s = state; put("status", label);
 
     // Breakdown and the next overtime unit
     var extraName = { normal: "加班費", rest: "休息日加班費", holiday: "假日加發工資", duty: "值班津貼" }[T];
@@ -1327,7 +1331,10 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   function yearStats(now, cur) {
     var y = now.getFullYear(), s = { pay: cur, extra: 0, deduct: 0, ot: 0, otDays: 0, max: 0, maxKey: "", leave: 0, left: 0 };
     for (var m = 0; m < now.getMonth(); m++) s.pay += monthInfo(new Date(y, m, 1)).pay;
-    for (m = now.getMonth(); m < 12; m++) if (dateKey(+payday(y, m)) >= dateKey(+now)) s.left++;
+    for (m = now.getMonth(); m <= 12; m++) {          // next January's too, when a holiday on its payday moves it back into December
+      var pd = payday(y, m);
+      if (pd.getFullYear() === y && dateKey(+pd) >= dateKey(+now)) s.left++;
+    }
     Object.keys(log).forEach(function (k) {
       var v = log[k];
       if (+k.slice(0, 4) !== y) return;
@@ -1498,19 +1505,23 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   }
   function openForm(k) {
     editingKey = k || null;
-    var v = k ? log[k] : null, rec = v && typeof v === "object" ? v : null;
-    $("lfDate").value = k || dateKey(Date.now() - 864e5);
-    if (rec) {
-      $("lfType").value = rec.type; $("lfShift").value = rec.shift;
-      $("lfPunch").value = rec.punch ? hm(rec.punch) : (cfg.shifts[rec.shift] || cfg.shifts[0]).end;
-    } else formPlanned($("lfDate").value);
-    $("lfDuty").value = rec ? rec.dutyPay : cfg.today.dutyPay;
-    var lv = rec && rec.leave ? rec.leave : { kind: "", from: "", to: "" };
-    $("lfLeave").value = lv.kind; $("lfLeaveFrom").value = lv.from; $("lfLeaveTo").value = lv.to;
+    $("lfDate").value = lfPrev = k || dateKey(Date.now() - 864e5);
+    formFrom(lfPrev);
     $("lfDelete").hidden = !k;
     $("logForm").hidden = false;
     updatePreview();
     $("lfDate").focus();
+  }
+  // The form's fields from the day's record (a new entry on a day that has one starts from it, so saving doesn't wipe its leave), else as planned
+  function formFrom(k) {
+    var v = log[k], rec = v && typeof v === "object" ? v : null;
+    if (rec) {
+      $("lfType").value = rec.type; $("lfShift").value = rec.shift;
+      $("lfPunch").value = rec.punch ? hm(rec.punch) : (cfg.shifts[rec.shift] || cfg.shifts[0]).end;
+    } else formPlanned(k);
+    $("lfDuty").value = rec ? rec.dutyPay : cfg.today.dutyPay;
+    var lv = rec && rec.leave ? rec.leave : { kind: "", from: "", to: "" };
+    $("lfLeave").value = lv.kind; $("lfLeaveFrom").value = lv.from; $("lfLeaveTo").value = lv.to;
   }
   // A new entry starts as the day was planned (or as td says): its type, shift and the shift's end
   function formPlanned(k, td) {
@@ -1524,9 +1535,13 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     $(id).addEventListener("input", updatePreview);
     $(id).addEventListener("change", updatePreview);
   });
+  var lfPrev = "";                                     // the date the form was last filled for
   $("lfDate").addEventListener("change", function () {
-    if (editingKey || !$("lfDate").value) return;
-    formPlanned($("lfDate").value); updatePreview();
+    var k = $("lfDate").value, had = log[lfPrev] && typeof log[lfPrev] === "object";
+    if (editingKey || !k) return;
+    // a day with a record (or leaving one) fills every field, so another day's leave doesn't carry over; else type, shift and end as planned
+    if ((log[k] && typeof log[k] === "object") || had) formFrom(k); else formPlanned(k);
+    lfPrev = k; updatePreview();
   });
   $("logAdd").addEventListener("click", function () { openForm(null); });
   // A day left at 下班了嗎？ without an answer (seen when the next day starts): offer 補登 for it
@@ -1544,7 +1559,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     if (!m) return;
     if (log[m.key] && typeof log[m.key] === "object") { openForm(m.key); return; }   // already has a record (leave): fix that one
     openForm(null);
-    $("lfDate").value = m.key; formPlanned(m.key, m.td); updatePreview();
+    $("lfDate").value = lfPrev = m.key; formFrom(m.key); formPlanned(m.key, m.td); updatePreview();
     $("lfPunch").focus();
   });
   $("logMonth").addEventListener("change", function () { renderLog(); });
@@ -1699,7 +1714,11 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     running = true; lastFrame = 0; requestAnimationFrame(frame);
   }
 
-  if (!cfg.today.date) cfg.today.date = dateKey(currentShift(new Date()).s);
+  if (!cfg.today.date) {                              // first open: today starts as planned (a Saturday or a holiday as 放假), not as a workday
+    var k0 = dateKey(currentShift(new Date()).s);
+    if (!saved) Object.assign(cfg.today, planned(k0));
+    cfg.today.date = k0;
+  }
   buildShiftSelect();
   renderToday();
   renderLog();
