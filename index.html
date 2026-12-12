@@ -305,6 +305,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .payday span { color: var(--muted); font-size: .9rem; }
 .payday b { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--bill); }
 .payday.today b, .payday.today span { color: var(--ot); font-weight: 700; }
+.a2hs { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 0 6px 0 14px; border-radius: 10px; background: var(--bill-soft); font-size: .85rem; }
 .log .amt { display: flex; flex-direction: column; align-items: flex-end; color: var(--ink); }
 </style>
 
@@ -327,6 +328,8 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       <div><span>加班基準時薪</span><b id="otBase">0</b></div>
     </div>
   </section>
+
+  <div class="a2hs" id="a2hs" hidden><span>加到主畫面，資料比較不會被瀏覽器清掉</span><button type="button" class="linkbtn" id="a2hsOk">知道了</button></div>
 
   <section class="card">
     <div class="countdown">
@@ -557,8 +560,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   var log = {};
   try { log = JSON.parse(localStorage.getItem(LOGKEY) || "{}") || {}; } catch (e) {}
 
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} }
-  function saveLog() { try { localStorage.setItem(LOGKEY, JSON.stringify(log)); } catch (e) {} }
+  var ver = 0;                         // bumped on every save: drops monthInfo()'s cache
+  function save() { ver++; try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} }
+  function saveLog() { ver++; try { localStorage.setItem(LOGKEY, JSON.stringify(log)); } catch (e) {} }
 
   var $ = function (id) { return document.getElementById(id); };
   function fmt(n) { return Math.round(n).toLocaleString("zh-TW"); }
@@ -695,13 +699,15 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   /* ---------- Shift cycle ---------- */
   // What a day starts as before you touch it: the cycle's shift or day off, else the weekday rule
   function planned(k) {
-    var d = parseDay(k), c = cfg.cycle, n = c.days.length, shift = cfg.today.shift, on;
+    var d = parseDay(k), c = cfg.cycle, n = c.days.length, shift = cfg.today.shift, on, type;
     if (n && c.start) {
       var v = c.days[((Math.round((d - parseDay(c.start)) / 864e5) % n) + n) % n];
       on = v >= 0; if (on) shift = v;
     } else on = cfg.workDays.indexOf(d.getDay()) >= 0;
-    if (PAY_HOLIDAYS.indexOf(k) >= 0) on = false;   // national holidays start as 放假 and aren't workdays for the day's pay
-    return { type: on ? "normal" : "off", shift: shift, punch: 0, otConfirmed: false, dutyPay: cfg.today.dutyPay, leave: { kind: "", from: "", to: "" } };
+    type = on ? "normal" : "off";
+    // National holidays aren't workdays for the day's pay: 放假 on the weekday rule; a rotation's shift that falls on one is worked holiday pay (勞基法 §39)
+    if (PAY_HOLIDAYS.indexOf(k) >= 0 && on) type = n && c.start ? "holiday" : "off";
+    return { type: type, shift: shift, punch: 0, otConfirmed: false, dutyPay: cfg.today.dutyPay, leave: { kind: "", from: "", to: "" } };
   }
   function tdOf(k) { return cfg.today.date === k ? cfg.today : planned(k); }
   function renderCycle() {
@@ -764,8 +770,11 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     if (!v) return;
     var sh = currentShift(new Date()), p = at(sh.s, v);
     if (p <= sh.s) p += 864e5;
+    if (!lateOk(sh, p)) { $("punchTime").value = cfg.today.punch ? hm(cfg.today.punch) : ""; return; }
     setToday({ punch: p });
   });
+  // A punch counts up to 24 hours after the shift starts, past the 4-hour cap: a time far past it is most likely AM / PM picked wrong
+  function lateOk(sh, p) { return p <= sh.cap || confirm("下班時間比表定晚超過 4 小時，確定嗎？"); }
   function fillLeaveSelect(sel) {
     sel.innerHTML = '<option value="">沒有請假</option>';
     Object.keys(LEAVES).forEach(function (k) {
@@ -1058,6 +1067,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 
     var r = earnedAt(sh, t), total = r.base + r.extra;
     lastSh = sh;
+    if (total !== lastActual) wake();
 
     var a = earnedAt(sh, t, true), b = earnedAt(sh, t + 1000, true);
     var rate = (b.base + b.extra) - (a.base + a.extra);
@@ -1288,8 +1298,12 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   }
   // This month's pay, spread over its workdays (`days` from `from` of `wdAll`, as planned() schedules them: national holidays off):
   // the first month's salary is prorated by workdays on the payroll; labor insurance and pension by 在職日數 ÷ 30; health insurance is a full month.
+  // Cached by month until the next save (frame() asks for it every frame)
+  var miCache = {}, miVer = -1;
   function monthInfo(day) {
-    var y = day.getFullYear(), m = day.getMonth(), sMs = startMs();
+    var y = day.getFullYear(), m = day.getMonth(), sMs = startMs(), ck = y + "-" + m;
+    if (miVer !== ver) { miCache = {}; miVer = ver; }
+    if (miCache[ck]) return miCache[ck];
     var ms0 = +new Date(y, m, 1), ms1 = +new Date(y, m + 1, 1), from = Math.max(ms0, sMs);
     var first = sMs > ms0 && sMs < ms1, wdAll = workDaysIn(ms0, ms1), days = sMs >= ms1 ? 0 : workDaysIn(from, ms1);
     var share = sMs >= ms1 || !wdAll ? 0 : first ? days / wdAll : 1;
@@ -1300,7 +1314,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       welfare: pay * (cfg.welfare || 0) / 100, self: ins.pg * ishare * (cfg.selfPension || 0) / 100 };
     o.daily = share > 0 ? cfg.salary / wdAll : 0;   // the meter's day: 月薪 ÷ the month's workdays
     o.net = pay > 0 ? Math.max(0, (pay - o.labor - o.health - o.welfare - o.self) / pay) : 1;
-    return o;
+    return (miCache[ck] = o);
   }
   // Workdays as planned() schedules them, from midnight ms0 up to ms1
   function workDaysIn(ms0, ms1) {
@@ -1475,7 +1489,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   $("logForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var f = formDay();
-    if (!f) return;
+    if (!f || !lateOk(f.sh, f.td.punch)) return;
     if (editingKey && editingKey !== f.key) delete log[editingKey];
     if (f.key === todayKey()) {
       setToday({ type: f.td.type, shift: f.td.shift, punch: f.td.punch, dutyPay: f.td.dutyPay, otConfirmed: false, leave: f.td.leave });
@@ -1501,7 +1515,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var o = document.createElement("option"); o.value = st.id; o.textContent = st.label; $("numStyle").appendChild(o);
   });
   $("numStyle").value = cfg.numStyle || "odo";
-  function setStyle(id) { cfg.numStyle = id; $("numStyle").value = id; built = ""; save(); }
+  function setStyle(id) { cfg.numStyle = id; $("numStyle").value = id; built = ""; save(); wake(); }
   $("numStyle").addEventListener("change", function () { setStyle($("numStyle").value); });
   function cycleStyle() {
     var i = STYLES.map(function (x) { return x.id; }).indexOf(cfg.numStyle || "odo");
@@ -1561,7 +1575,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   }
 
   /* ---------- Odometer ---------- */
-  var odo = $("earned"), cells = [], shown = 0, drawn = null, lastSh = null, lastFrame = 0, lastActual = null;
+  var odo = $("earned"), cells = [], shown = 0, drawn = null, lastSh = null, lastFrame = 0, lastActual = null, running = false, lastMove = 0;
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var STRIP = "01234567890".split("").map(function (d) { return "<span>" + d + "</span>"; }).join("");
   function buildOdo(intDigits) {
@@ -1590,7 +1604,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     }
   }
   function frame(ts) {
-    var dt = lastFrame ? ts - lastFrame : 16; lastFrame = ts;
+    var dt = lastFrame ? ts - lastFrame : 16;
+    if (!lastFrame) lastMove = ts;                    // just woken: give it a second
+    lastFrame = ts;
     var actual = 0;
     if (lastSh) { var r = earnedAt(lastSh, Date.now()); actual = r.base + r.extra; }
     var still = actual === lastActual; lastActual = actual;
@@ -1599,8 +1615,14 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     // Big jumps (opening the app, overtime landing) roll up; normal ticking follows exactly
     if (reduce || Math.abs(gap) < 0.5) shown = actual;
     else shown += gap * (1 - Math.exp(-dt / 280));
-    if (shown !== drawn || !built) { renderMeter(shown); drawn = shown; }
+    if (shown !== drawn || !built) { renderMeter(shown); drawn = shown; lastMove = ts; }
+    else if (ts - lastMove > 1000) { running = false; return; }   // standing still for a second: stop until wake()
     requestAnimationFrame(frame);
+  }
+  // Restart frame() when the amount moves again (tick), the page comes back or the style changes
+  function wake() {
+    if (running) return;
+    running = true; lastFrame = 0; requestAnimationFrame(frame);
   }
 
   if (!cfg.today.date) cfg.today.date = dateKey(currentShift(new Date()).s);
@@ -1610,8 +1632,17 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   refresh();
   $("yearBox").addEventListener("toggle", tick);
   setInterval(tick, 200);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) tick(); });
-  requestAnimationFrame(frame);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { tick(); wake(); } });
+  wake();
+  // Ask the browser not to clear the settings and log under storage pressure; a home-screen app is cleared less often still
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
+  var HINTKEY = "salary-meter-a2hs-hint";
+  var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  try { $("a2hs").hidden = standalone || !!localStorage.getItem(HINTKEY); } catch (e) {}
+  $("a2hsOk").addEventListener("click", function () {
+    $("a2hs").hidden = true;
+    try { localStorage.setItem(HINTKEY, "1"); } catch (e) {}
+  });
 })();
 </script>
 

@@ -330,3 +330,86 @@ test("settings are grouped, each summary showing the current values", async () =
   assert.deepEqual(p.errors, []);
   await p.close();
 });
+
+test("on a shift rotation, a shift that falls on a national holiday is worked holiday pay", async () => {
+  // 日輪, 日輪, off, off, 夜輪, 夜輪, off, off from 2026-12-31: 元旦 2027-01-01 is the second 日輪 (07:30-19:30)
+  const cycle = { start: "2026-12-31", days: [1, 1, -1, -1, 2, 2, -1, -1] };
+  const p = await open(cfgWith({ date: "2026-12-31", shift: 1 }, { cycle }), "2026-12-31T20:00:00");
+  await p.page.clock.setSystemTime(at("2027-01-01T10:00:00"));
+  await p.page.clock.runFor(1000);
+  const today = await p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")).today);
+  assert.equal(today.type, "holiday");
+  assert.equal(today.shift, 1);
+  assert.equal((await p.read()).status, "假日出勤");
+  assert.match((await p.read()).split, /假日加發工資 750/); // 2.5 of the 8 hours the extra day (72,000 ÷ 30 = 2,400) accrues over
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("a punch-out more than 4 hours past the end asks first; declined, it isn't recorded", async () => {
+  // 日班 09:00-18:00: 07:00 can only be 07:00 the next morning, 13 hours past the end (AM / PM picked wrong)
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T19:00:00");
+  const dialogs = [];
+  let accept = false;
+  p.page.on("dialog", (d) => { dialogs.push(d.message()); accept ? d.accept() : d.dismiss(); });
+  const punch = () => p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")).today.punch);
+  await p.page.evaluate(() => { document.getElementById("adjBox").open = true; });
+  await p.page.fill("#punchTime", "07:00");
+  await p.page.clock.runFor(500);
+  assert.equal(dialogs.length, 1);
+  assert.match(dialogs[0], /晚超過 4 小時/);
+  assert.equal(await punch(), 0);
+  assert.equal(await p.page.inputValue("#punchTime"), "");
+  await p.page.fill("#punchTime", "20:00"); // inside the cap: no question
+  await p.page.clock.runFor(500);
+  assert.equal(dialogs.length, 1);
+  assert.equal(await punch(), +at("2026-12-02T20:00:00"));
+  accept = true;
+  await p.page.fill("#punchTime", "07:00");
+  await p.page.clock.runFor(500);
+  assert.equal(dialogs.length, 2);
+  assert.equal(await punch(), +at("2026-12-03T07:00:00"));
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("補登 asks first when the punch-out is more than 4 hours past the end", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  let accept = false;
+  p.page.on("dialog", (d) => (accept ? d.accept() : d.dismiss()));
+  await p.page.click("#logAdd");
+  await p.page.fill("#lfDate", "2026-12-01");
+  await p.page.fill("#lfPunch", "06:00"); // 06:00 on 12/2: 12 hours past 18:00
+  await p.page.click("#logForm button[type=submit]");
+  await p.page.clock.runFor(500);
+  assert.equal((await p.log())["2026-12-01"], undefined);
+  assert.equal(await p.page.isVisible("#logForm"), true);
+  accept = true;
+  await p.page.click("#logForm button[type=submit]");
+  await p.page.clock.runFor(500);
+  assert.equal((await p.log())["2026-12-01"].ot, 12 * 3600e3);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("the meter stops redrawing while the amount stands still and starts again when it moves", async () => {
+  const label = () => p.page.getAttribute("#earned", "aria-label");
+  const p = await open(cfgWith({ date: "2026-11-18" }), "2026-11-18T12:30:00");
+  await p.page.clock.runFor(5000);
+  assert.match(await label(), /^NT\$1285\.71，/); // lunch: 3 of 8 hours, 72,000 ÷ 21 × 3/8
+  await p.page.clock.setSystemTime(at("2026-11-18T13:30:00"));
+  await p.page.clock.runFor(5000);
+  assert.match(await label(), /^NT\$150[01]\.\d\d，/); // 3.5 hours and a few seconds
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("outside the home-screen app, a hint to add it shows until dismissed", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  assert.equal(await p.page.isVisible("#a2hs"), true);
+  await p.page.click("#a2hsOk");
+  assert.equal(await p.page.isVisible("#a2hs"), false);
+  await p.page.reload();
+  assert.equal(await p.page.isVisible("#a2hs"), false);
+  await p.close();
+});
