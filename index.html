@@ -169,7 +169,7 @@ body {
 /* Today's shift type */
 .seg { display: flex; flex-wrap: wrap; gap: 6px; }
 .seg button {
-  font: inherit; font-size: .88rem; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: .92rem; padding: 9px 16px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--line); background: var(--bg); color: var(--ink);
 }
 .seg button:hover { border-color: var(--bill); }
@@ -186,36 +186,44 @@ body {
 .warn { color: var(--ot); font-weight: 500; font-size: .85rem; }
 
 /* Forms */
-details.card summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; justify-content: space-between; align-items: center; }
-details.card summary::-webkit-details-marker { display: none; }
-details.card summary::after { content: "＋"; color: var(--muted); }
-details[open].card summary::after { content: "－"; }
+details.card > summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+details.card > summary::-webkit-details-marker, .grp > summary::-webkit-details-marker { display: none; }
+details.card > summary::after, .grp > summary::after { content: "＋"; color: var(--muted); }
+details[open].card > summary::after, .grp[open] > summary::after { content: "－"; }
+/* Settings groups: each summary line shows the group's current values */
+.grp { border-top: 1px solid var(--line); padding-top: 4px; display: flex; flex-direction: column; gap: 12px; }
+.grp > summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 44px; }
+.grp > summary::after { grid-column: 2; grid-row: 1 / span 2; }
+.g-t { font-weight: 700; font-size: .92rem; }
+.g-s { grid-column: 1; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--bill); outline-offset: 2px; }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form label { display: flex; flex-direction: column; gap: 4px; font-size: .82rem; color: var(--muted); min-width: 0; }
 .form .full { grid-column: 1 / -1; }
 .form input[type="number"], .form input[type="time"], .form input[type="date"], .form input[type="text"], .form select {
-  font: inherit; font-family: var(--font-num); font-size: 1rem; color: var(--ink);
+  font: inherit; font-family: var(--font-num); font-size: 16px; color: var(--ink);   /* 16px or iPhone zooms in on focus */
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; min-width: 0;
 }
 .form input[type="text"], .form select { font-family: var(--font-body); }
 .inline { display: flex; gap: 6px; }
 .inline button { font: inherit; font-size: .85rem; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 0 12px; cursor: pointer; white-space: nowrap; }
-.workdays { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.workdays { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
+.workdays .check { min-height: 40px; }
 .cycle { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-.form textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; resize: vertical; }
+.form textarea { font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; resize: vertical; }
 .more summary { cursor: pointer; font-size: .85rem; color: var(--bill); }
 .more[open] summary { margin-bottom: 8px; }
 .more p + p { margin-top: 8px; }
 .logmonth { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); }
-.logmonth select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
-.check { flex-direction: row !important; align-items: center; gap: 8px !important; color: var(--ink) !important; }
+.logmonth select { font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.check { display: flex; flex-direction: row !important; align-items: center; gap: 8px !important; color: var(--ink) !important; }
+.check input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex: none; }
 .hint { font-size: .8rem; color: var(--muted); margin: 0; }
 .sub { font-size: .82rem; font-weight: 700; color: var(--ink); margin: 6px 0 0; }
 .shifts { display: flex; flex-direction: column; gap: 10px; }
 .shift { display: grid; grid-template-columns: 1.2fr repeat(4, 1fr); gap: 8px; align-items: end; }
 .shift label { display: flex; flex-direction: column; gap: 2px; font-size: .72rem; color: var(--muted); min-width: 0; }
-.shift input { font: inherit; font-family: var(--font-num); font-size: .92rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 100%; min-width: 0; }
+.shift input { font: inherit; font-family: var(--font-num); font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 100%; min-width: 0; }
 .shift input[type="text"] { font-family: var(--font-body); }
 @media (max-width: 560px) {
   .shift { grid-template-columns: 1fr 1fr; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
@@ -227,6 +235,8 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; max-width: calc(100% - 32px); text-align: center;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.undo { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; }
+.toast button { font: inherit; font-weight: 700; color: inherit; background: none; border: 1px solid currentColor; border-radius: 999px; padding: 6px 14px; min-height: 36px; cursor: pointer; flex: none; }
 @media (max-width: 420px) {
   .form { grid-template-columns: 1fr; }
   .rates b { font-size: .9rem; }
@@ -246,7 +256,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .punch-btn[data-armed="true"] { background: var(--ot); border-color: var(--ot); color: #fff; font-weight: 700; }
 .punch-info { font-size: .9rem; color: var(--muted); }
 .punch-info b { color: var(--ink); font-family: var(--font-num); font-weight: 500; }
-.linkbtn { font: inherit; font-size: .85rem; background: none; border: none; color: var(--bill); cursor: pointer; padding: 0; text-decoration: underline; }
+.linkbtn { font: inherit; font-size: .85rem; background: none; border: none; color: var(--bill); cursor: pointer; padding: 10px 4px; min-height: 44px; text-decoration: underline; }
 .pending { font-size: .85rem; color: var(--meter-dim); margin: -6px 0 0; font-variant-numeric: tabular-nums; }
 .pending b { font-family: var(--font-num); font-weight: 500; color: var(--ot); }
 /* Still-working prompt */
@@ -418,45 +428,60 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 
   <details class="card" id="settingsBox">
     <summary><span>我的薪水與班別設定<span class="warn" id="bkWarn" hidden>　該備份了</span></span></summary>
-    <div class="form">
-      <label>月薪（NT$）<input type="number" id="salary" min="0" step="500" inputmode="numeric"></label>
-      <label>到職日（剛到職才需要填）<input type="date" id="startDate"></label>
-      <label>加班費和請假結算到每月幾號（0 = 月底）<input type="number" id="otCut" min="0" max="28" step="1" inputmode="numeric"></label>
-      <label>發薪日是每月幾號（0 = 最後一個工作日）<input type="number" id="payDay" min="0" max="28" step="1" inputmode="numeric"></label>
-      <label>每月存款目標（NT$，0 = 不使用）<input type="number" id="saveGoal" min="0" step="1000" inputmode="numeric"></label>
-      <label>數字風格（點一下數字也能換）<select id="numStyle"></select></label>
-      <label>加班計算單位（分鐘）<input type="number" id="otUnit" min="1" max="60" step="1" inputmode="numeric"></label>
-      <p class="hint full">日薪 = 月薪 ÷ 當月上班日數（國定假日不算），只在上班日的上班時間內跳完；放假不跳，本月薪水也只在上班日累積。加班費一律用月薪 ÷ 240 計算，未滿一個單位的部分不計。<span id="cutHint"></span></p>
-      <label class="check full"><input type="checkbox" id="lunchPaid"> 休息時間也算錢（不扣午休）</label>
-      <div class="full">
-        <p class="hint">上班日（沒勾的日子一過 0 點自動算「放假」，當天要上班再改就好）</p>
-        <div class="workdays" id="workDays"></div>
+    <details class="grp" id="setPay" open>
+      <summary><span class="g-t">薪資與發薪</span><span class="g-s" id="sumPay"></span></summary>
+      <div class="form">
+        <label>月薪（NT$）<input type="number" id="salary" min="0" step="500" inputmode="numeric"></label>
+        <label>到職日（剛到職才需要填）<input type="date" id="startDate"></label>
+        <label>加班費和請假結算到每月幾號（0 = 月底）<input type="number" id="otCut" min="0" max="28" step="1" inputmode="numeric"></label>
+        <label>發薪日是每月幾號（0 = 最後一個工作日）<input type="number" id="payDay" min="0" max="28" step="1" inputmode="numeric"></label>
+        <label>每月存款目標（NT$，0 = 不使用）<input type="number" id="saveGoal" min="0" step="1000" inputmode="numeric"></label>
+        <label>數字風格（點一下數字也能換）<select id="numStyle"></select></label>
+        <label>加班計算單位（分鐘）<input type="number" id="otUnit" min="1" max="60" step="1" inputmode="numeric"></label>
+        <p class="hint full">日薪 = 月薪 ÷ 當月上班日數（國定假日不算），只在上班日的上班時間內跳完；放假不跳，本月薪水也只在上班日累積。加班費一律用月薪 ÷ 240 計算，未滿一個單位的部分不計。<span id="cutHint"></span></p>
       </div>
-    </div>
-    <p class="sub">輪班週期（選填，做二休二、日夜輪替這類排班用）</p>
-    <div class="form">
-      <label>一個週期幾天（0 = 不使用）<input type="number" id="cycLen" min="0" max="28" step="1" inputmode="numeric"></label>
-      <label>週期第 1 天是哪一天<input type="date" id="cycStart"></label>
-      <div class="full cycle" id="cycDays"></div>
-      <p class="hint full" id="cycNote"></p>
-    </div>
-    <p class="sub">勞健保與勞退</p>
-    <div class="form">
-      <label>勞保投保薪資<input type="number" id="insLabor" min="0" step="100" inputmode="numeric" placeholder="自動"></label>
-      <label>健保投保金額<input type="number" id="insHealth" min="0" step="100" inputmode="numeric" placeholder="自動"></label>
-      <label>健保眷屬人數<input type="number" id="insDep" min="0" max="10" step="1" inputmode="numeric"></label>
-      <label>&nbsp;<span class="hint">投保金額留空就依月薪自動對照分級表</span></label>
-      <label>職工福利金（月薪 %）<input type="number" id="welfare" min="0" max="5" step="0.1" inputmode="decimal"></label>
-      <label>勞退自提（0–6%）<input type="number" id="selfPension" min="0" max="6" step="0.1" inputmode="decimal"></label>
-      <label class="check full"><input type="checkbox" id="insNet"> 跳表直接顯示扣掉勞健保後的實領</label>
-      <p class="rule full" id="insSummary"></p>
-    </div>
-    <p class="sub">班別（常日班用第一個；輪班時在「今天是」選日輪或夜輪。休息時間請改成公司實際規定）</p>
-    <div class="shifts" id="shifts"></div>
-    <p class="sub">備份</p>
-    <div class="lf-btns"><button type="button" class="ghost-btn" id="bkExport">匯出備份檔</button><button type="button" class="ghost-btn" id="bkImport">從備份檔還原</button><input type="file" id="bkFile" accept="application/json,.json" hidden></div>
-    <p class="hint" id="bkLast"></p>
-    <p class="hint">設定和紀錄只存在這台裝置的瀏覽器裡，清除瀏覽資料或換手機就會不見，偶爾匯出一份存起來。還原會蓋掉這台裝置目前的設定和紀錄。</p>
+    </details>
+    <details class="grp" id="setWork">
+      <summary><span class="g-t">上班日與輪班</span><span class="g-s" id="sumWork"></span></summary>
+      <div class="form">
+        <div class="full">
+          <p class="hint">上班日（沒勾的日子一過 0 點自動算「放假」，當天要上班再改就好）</p>
+          <div class="workdays" id="workDays"></div>
+        </div>
+      </div>
+      <p class="sub">輪班週期（選填，做二休二、日夜輪替這類排班用）</p>
+      <div class="form">
+        <label>一個週期幾天（0 = 不使用）<input type="number" id="cycLen" min="0" max="28" step="1" inputmode="numeric"></label>
+        <label>週期第 1 天是哪一天<input type="date" id="cycStart"></label>
+        <div class="full cycle" id="cycDays"></div>
+        <p class="hint full" id="cycNote"></p>
+      </div>
+    </details>
+    <details class="grp" id="setIns">
+      <summary><span class="g-t">勞健保與勞退</span><span class="g-s" id="sumIns"></span></summary>
+      <div class="form">
+        <label>勞保投保薪資<input type="number" id="insLabor" min="0" step="100" inputmode="numeric" placeholder="自動"></label>
+        <label>健保投保金額<input type="number" id="insHealth" min="0" step="100" inputmode="numeric" placeholder="自動"></label>
+        <label>健保眷屬人數<input type="number" id="insDep" min="0" max="10" step="1" inputmode="numeric"></label>
+        <label>&nbsp;<span class="hint">投保金額留空就依月薪自動對照分級表</span></label>
+        <label>職工福利金（月薪 %）<input type="number" id="welfare" min="0" max="5" step="0.1" inputmode="decimal"></label>
+        <label>勞退自提（0–6%）<input type="number" id="selfPension" min="0" max="6" step="0.1" inputmode="decimal"></label>
+        <label class="check full"><input type="checkbox" id="insNet"> 跳表直接顯示扣掉勞健保後的實領</label>
+        <p class="rule full" id="insSummary"></p>
+      </div>
+    </details>
+    <details class="grp" id="setShift">
+      <summary><span class="g-t">班別</span><span class="g-s" id="sumShift"></span></summary>
+      <p class="hint">常日班用第一個；輪班時在「今天是」選日輪或夜輪。休息時間請改成公司實際規定。</p>
+      <div class="shifts" id="shifts"></div>
+      <label class="check"><input type="checkbox" id="lunchPaid"> 休息時間也算錢（不扣午休）</label>
+    </details>
+    <details class="grp" id="setBk">
+      <summary><span class="g-t">備份</span><span class="g-s" id="sumBk"></span></summary>
+      <div class="lf-btns"><button type="button" class="ghost-btn" id="bkExport">匯出備份檔</button><button type="button" class="ghost-btn" id="bkImport">從備份檔還原</button><input type="file" id="bkFile" accept="application/json,.json" hidden></div>
+      <p class="hint" id="bkLast"></p>
+      <p class="hint">設定和紀錄只存在這台裝置的瀏覽器裡，清除瀏覽資料或換手機就會不見，偶爾匯出一份存起來。還原會蓋掉這台裝置目前的設定和紀錄。</p>
+    </details>
     <p class="hint">預設值是範例，改成你自己的就好。加班費依勞基法第 24、39 條估算，實際以公司規定與薪資單為準。</p>
   </details>
 </div>
@@ -645,7 +670,11 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   var typeBtns = TYPES.map(function (t) {
     var b = document.createElement("button");
     b.type = "button"; b.setAttribute("role", "radio"); b.textContent = t.label;
-    b.addEventListener("click", function () { setToday({ type: t.id }); if (t.id === "duty") $("adjBox").open = true; });
+    b.addEventListener("click", function () {
+      var prev = copyToday(), changed = cfg.today.type !== t.id;
+      setToday({ type: t.id }); if (t.id === "duty") $("adjBox").open = true;
+      if (changed) toast("今天改成「" + t.label + "」", undoToday(prev));
+    });
     $("types").appendChild(b);
     return { b: b, id: t.id };
   });
@@ -726,8 +755,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       armedUntil = now + 4000; tick(); return;
     }
     armedUntil = 0;
+    var prev = copyToday();
     setToday({ punch: now });
-    toast("打卡下班 " + hm(now) + "，辛苦了！");
+    toast("打卡下班 " + hm(now) + "，辛苦了！", undoToday(prev));
   });
   $("punchTime").addEventListener("change", function () {
     var v = $("punchTime").value;
@@ -767,6 +797,16 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   function setToday(patch) {
     Object.assign(cfg.today, patch);   // the date is set at start-up and moved only by tick()'s new-day step, which settles the old day first
     save(); renderToday(); refresh();
+  }
+  // 復原 in the toast: put today back as it was before one tap (a copy taken before the change)
+  function copyToday() { return JSON.parse(JSON.stringify(cfg.today)); }
+  function undoToday(prev) {
+    return function () {
+      if (prev.date !== cfg.today.date) return;        // a new day started meanwhile: the old day is already settled
+      Object.keys(cfg.today).forEach(function (k) { delete cfg.today[k]; });
+      Object.assign(cfg.today, prev);
+      save(); renderToday(); refresh();
+    };
   }
   function renderToday() {
     var T = cfg.today;
@@ -946,9 +986,21 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   }
 
   var toastTimer;
-  function toast(msg) {
-    var t = $("toast"); t.textContent = msg; t.classList.add("show");
-    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove("show"); }, 3200);
+  // undo: when given, the toast stays 5 seconds with a 復原 button that calls it
+  function toast(msg, undo) {
+    var t = $("toast"); t.textContent = msg; t.classList.add("show"); t.classList.toggle("undo", !!undo);
+    if (undo) {
+      var b = document.createElement("button");
+      b.type = "button"; b.id = "toastUndo"; b.textContent = "復原";
+      b.addEventListener("click", function () { hideToast(); undo(); });
+      t.appendChild(b);
+    }
+    clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, undo ? 5000 : 3200);
+  }
+  function hideToast() {
+    var t = $("toast"), b = $("toastUndo");
+    t.classList.remove("show", "undo");
+    if (b) t.removeChild(b);
   }
 
   var lastOt = null;
@@ -964,8 +1016,19 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var since = cfg.lastBackup ? Math.round((parseDay(dateKey(Date.now())) - parseDay(cfg.lastBackup)) / 864e5) : -1;
     $("bkLast").textContent = since < 0 ? "還沒有匯出過備份。" : "上次匯出備份：" + cfg.lastBackup + (since ? "（" + since + " 天前）" : "（今天）");
     $("bkWarn").hidden = !(Object.keys(log).length && (since < 0 || since > 30));
+    renderSums(since);
     lastOt = null;
     tick();
+  }
+  // One line of current values on each settings group's summary
+  function renderSums(since) {
+    var pd = Math.round(cfg.payDay || 0), n = cfg.cycle.days.length, x = insurance(new Date().getFullYear());
+    put("sumPay", "月薪 " + fmt(cfg.salary) + " · " + (pd ? "每月 " + pd + " 號發薪" : "每月最後工作日發薪"));
+    put("sumWork", n && cfg.cycle.start ? "輪班週期 " + n + " 天一輪"
+      : cfg.workDays.length ? "上班日 週" + cfg.workDays.slice().sort(function (a, b) { return ((a + 6) % 7) - ((b + 6) % 7); }).map(function (d) { return "日一二三四五六".charAt(d); }).join("、") : "沒有勾上班日");
+    put("sumIns", "每月自付 NT$" + fmt(x.labor + x.health) + (cfg.ins.net ? " · 跳表顯示實領" : ""));
+    put("sumShift", cfg.shifts.map(function (s) { return s.name + " " + s.start + "–" + s.end; }).join(" · "));
+    put("sumBk", since < 0 ? "還沒匯出過" : "上次匯出 " + cfg.lastBackup);
   }
 
   /* ---------- Main loop ---------- */
