@@ -202,6 +202,23 @@ test("a day off earns nothing on the meter, and the month card stands still", as
   await p.close();
 });
 
+test("on a shift rotation, holiday pay goes to the holiday's own date, not the weekday 補假", async () => {
+  // 日輪, 日輪, off, off from 2027-10-10: 國慶 falls on Sunday 10/10 (worked holiday), its 補假 Monday 10/11 is an ordinary shift
+  const cycle = { start: "2027-10-10", days: [1, 1, -1, -1] };
+  const p = await open(cfgWith({ date: "2027-10-09", shift: 1 }, { cycle }), "2027-10-09T20:00:00");
+  await p.page.clock.setSystemTime(at("2027-10-10T10:00:00"));
+  await p.page.clock.runFor(1000);
+  const type = () => p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")).today.type);
+  assert.equal(await type(), "holiday");
+  assert.equal((await p.read()).status, "假日出勤");
+  await p.page.clock.setSystemTime(at("2027-10-11T10:00:00"));
+  await p.page.clock.runFor(1000);
+  assert.equal(await type(), "normal");
+  assert.equal((await p.read()).status, "跳表中");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("the month card accrues over the workdays' paid hours", async () => {
   // 12/1 whole, 12/2 09:00–15:00 less lunch = 5 of 8 hours: 1.625 of 22 workdays
   const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T15:00:00");
