@@ -413,3 +413,14 @@ test("outside the home-screen app, a hint to add it shows until dismissed", asyn
   assert.equal(await p.page.isVisible("#a2hs"), false);
   await p.close();
 });
+
+test("past the last year of national holidays, the month card says they aren't in yet", async () => {
+  const dec = await open(cfgWith({ date: "2027-12-29" }), "2027-12-29T10:00:00");
+  assert.equal(await dec.page.isVisible("#mHol"), false);
+  await dec.close();
+  const p = await open(cfgWith({ date: "2028-03-01" }), "2028-03-01T10:00:00");
+  assert.equal(await p.page.isVisible("#mHol"), true);
+  assert.match(await p.page.textContent("#mHol"), /^2028 年的國定假日還沒加進來/);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
