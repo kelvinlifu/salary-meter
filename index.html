@@ -169,7 +169,7 @@ body {
 /* Today's shift type */
 .seg { display: flex; flex-wrap: wrap; gap: 6px; }
 .seg button {
-  font: inherit; font-size: .92rem; padding: 9px 16px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: .92rem; padding: 10px 16px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--line); background: var(--bg); color: var(--ink);
 }
 .seg button:hover { border-color: var(--bill); }
@@ -186,7 +186,7 @@ body {
 .warn { color: var(--ot); font-weight: 500; font-size: .85rem; }
 
 /* Forms */
-details.card > summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+details.card > summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
 details.card > summary::-webkit-details-marker, .grp > summary::-webkit-details-marker { display: none; }
 details.card > summary::after, .grp > summary::after { content: "＋"; color: var(--muted); }
 details[open].card > summary::after, .grp[open] > summary::after { content: "－"; }
@@ -211,7 +211,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .workdays .check { min-height: 40px; }
 .cycle { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .form textarea { font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; resize: vertical; }
-.more summary { cursor: pointer; font-size: .85rem; color: var(--bill); }
+.more summary { cursor: pointer; font-size: .85rem; color: var(--bill); padding: 12px 0; }
 .more[open] summary { margin-bottom: 8px; }
 .more p + p { margin-top: 8px; }
 .logmonth { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); }
@@ -236,7 +236,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.undo { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; }
-.toast button { font: inherit; font-weight: 700; color: inherit; background: none; border: 1px solid currentColor; border-radius: 999px; padding: 6px 14px; min-height: 36px; cursor: pointer; flex: none; }
+.toast button { font: inherit; font-weight: 700; color: inherit; background: none; border: 1px solid currentColor; border-radius: 999px; padding: 6px 14px; min-height: 44px; cursor: pointer; flex: none; }
 @media (max-width: 420px) {
   .form { grid-template-columns: 1fr; }
   .rates b { font-size: .9rem; }
@@ -1549,14 +1549,14 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   var missed;
   function showMissed(k, td) {
     var d = parseDay(k), y = new Date(); y.setDate(y.getDate() - 1);
-    missed = { key: k, td: td };
+    missed = cfg.missed = { key: k, td: td };   // kept until answered, so a reload doesn't drop it
     $("missText").textContent = (k === dateKey(+y) ? "昨天" : md(k) + "（" + WEEK[d.getDay()] + "）") + "沒回答有沒有加班，要補登嗎？";
     $("missRow").hidden = false;
   }
-  $("missNo").addEventListener("click", function () { $("missRow").hidden = true; missed = null; });
+  $("missNo").addEventListener("click", function () { $("missRow").hidden = true; missed = null; delete cfg.missed; save(); });
   $("missAdd").addEventListener("click", function () {
     var m = missed;
-    $("missRow").hidden = true; missed = null;
+    $("missRow").hidden = true; missed = null; delete cfg.missed; save();
     if (!m) return;
     if (log[m.key] && typeof log[m.key] === "object") { openForm(m.key); return; }   // already has a record (leave): fix that one
     openForm(null);
@@ -1723,6 +1723,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   buildShiftSelect();
   renderToday();
   renderLog();
+  if (cfg.missed && cfg.missed.key) showMissed(cfg.missed.key, cfg.missed.td);
   refresh();
   $("yearBox").addEventListener("toggle", tick);
   setInterval(tick, 200);
