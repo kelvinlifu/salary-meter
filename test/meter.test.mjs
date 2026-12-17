@@ -596,6 +596,29 @@ test("a day left at 下班了嗎？ asks the next day, and 補登 opens on it", 
   await punched.close();
 });
 
+test("the 要補登嗎？ question stays after a reload until it is answered", async () => {
+  const p = await open(cfgWith({ date: "2026-12-10" }), "2026-12-11T10:00:00");
+  assert.equal(await p.page.isVisible("#missRow"), true);
+  const context = p.page.context();
+  // the phone reloads the app before the question is answered (no seeding this time: the page's own saved state)
+  const reopen = async (time) => {
+    const page = await context.newPage();
+    await page.clock.install({ time: at(time) });
+    await page.goto(base);
+    await page.clock.runFor(1000);
+    return page;
+  };
+  await p.page.close();
+  const again = await reopen("2026-12-11T10:05:00");
+  assert.equal(await again.isVisible("#missRow"), true);
+  assert.equal(await again.textContent("#missText"), "昨天沒回答有沒有加班，要補登嗎？");
+  await again.click("#missNo");
+  await again.close();
+  const answered = await reopen("2026-12-11T10:10:00");
+  assert.equal(await answered.isVisible("#missRow"), false);
+  await p.close();
+});
+
 test("a 值班 day doesn't ask about overtime past its end, nor the next day", async () => {
   const p = await open(cfgWith({ date: "2026-12-10", type: "duty" }), "2026-12-10T18:30:00");
   assert.equal((await p.read()).status, "已下班");
@@ -651,6 +674,19 @@ test("paydays left this year count next January's when a holiday moves it back i
   await p.page.clock.runFor(500);
   assert.equal(await p.page.textContent("#yPayLeft"), "1 次");
   assert.match((await p.read()).payday, /^12\/31/);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("on a phone, the toggles, the day-type buttons and 復原 are at least 44 px tall", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  await p.page.setViewportSize({ width: 390, height: 844 });
+  await p.page.locator("#types button", { hasText: "放假" }).click();
+  await p.page.clock.runFor(500);
+  const sizes = await p.page.$$eval(".more > summary, details.card > summary, #types button, #toastUndo",
+    (els) => els.map((e) => [e.textContent.trim().slice(0, 10), e.getBoundingClientRect().height]));
+  assert.equal(sizes.length, 3 + 2 + 5 + 1);
+  for (const [name, h] of sizes) assert.ok(h >= 44, `${name} is ${h.toFixed(1)} px tall`);
   assert.deepEqual(p.errors, []);
   await p.close();
 });
