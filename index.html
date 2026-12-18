@@ -662,6 +662,28 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   });
   $("insNet").addEventListener("change", function () { cfg.ins.net = $("insNet").checked; save(); refresh(); });
 
+  // A link ending in #shifts=日班,07:30,17:00;小夜,14:30,22:00 sets the shifts' names and hours in order;
+  // break times stay as they are unless a row gives them too (名稱,上班,下班,休息開始,休息結束), which a new row must
+  (function () {
+    var m = /^#shifts=(.+)$/.exec(location.hash), t = /^\d\d:\d\d$/, rows;
+    if (!m) return;
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    try { rows = decodeURIComponent(m[1]).split(";").map(function (r) { return r.split(","); }); } catch (e) { rows = []; }
+    var ok = rows.length > 0 && rows.every(function (r, i) {
+      return !!r[0] && t.test(r[1]) && t.test(r[2]) && (r.length === 5 ? t.test(r[3]) && t.test(r[4]) : r.length === 3 && i < cfg.shifts.length);
+    });
+    if (!ok) { toast("這個班別連結的格式不對，沒有套用"); return; }
+    var prev = JSON.parse(JSON.stringify(cfg.shifts));
+    rows.forEach(function (r, i) {
+      var sh = cfg.shifts[i] || (cfg.shifts[i] = {});
+      sh.name = r[0]; sh.start = r[1]; sh.end = r[2];
+      if (r.length === 5) { sh.bs = r[3]; sh.be = r[4]; }
+    });
+    save();
+    toast("班別改好了：" + rows.map(function (r) { return r[0] + " " + r[1] + "–" + r[2]; }).join("、"),
+      function () { cfg.shifts = prev; save(); location.reload(); });
+  })();
+
   cfg.shifts.forEach(function (s, i) {
     var row = document.createElement("div");
     row.className = "shift";

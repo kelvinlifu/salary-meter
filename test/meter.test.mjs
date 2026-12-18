@@ -690,3 +690,41 @@ test("on a phone, the toggles, the day-type buttons and 復原 are at least 44 p
   assert.deepEqual(p.errors, []);
   await p.close();
 });
+
+test("a #shifts= link sets the shifts' names and hours, keeps their breaks, and 復原 puts them back", async () => {
+  const context = await browser.newContext({ serviceWorkers: "block", timezoneId: "Asia/Taipei" });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript((c) => { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("salary-meter-v1", JSON.stringify(c)); } }, cfgWith({ date: "2026-12-18" }));
+  await page.clock.install({ time: at("2026-12-18T10:00:00") });
+  await page.goto(base + "#shifts=" + encodeURIComponent("日班,07:30,17:00;小夜,14:30,22:00;大夜,21:00,09:00"));
+  await page.clock.runFor(1000);
+  const shifts = () => page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")).shifts);
+  assert.deepEqual(await shifts(), [
+    { name: "日班", start: "07:30", end: "17:00", bs: "12:00", be: "13:00" },
+    { name: "小夜", start: "14:30", end: "22:00", bs: "12:00", be: "13:00" },
+    { name: "大夜", start: "21:00", end: "09:00", bs: "00:00", be: "01:00" },
+  ]);
+  assert.equal(await page.inputValue("#shift1-start"), "14:30");
+  assert.equal(new URL(page.url()).hash, "");                  // the link is used once
+  assert.match(await page.textContent("#toast"), /班別改好了：日班 07:30–17:00、小夜 14:30–22:00、大夜 21:00–09:00/);
+  await Promise.all([page.waitForEvent("load"), page.click("#toastUndo")]);
+  await page.clock.runFor(1000);
+  assert.equal((await shifts())[1].name, "日輪");
+  assert.equal(await page.inputValue("#shift1-start"), "07:30");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("a #shifts= link in the wrong shape changes nothing", async () => {
+  const context = await browser.newContext({ serviceWorkers: "block", timezoneId: "Asia/Taipei" });
+  const page = await context.newPage();
+  await page.addInitScript((c) => localStorage.setItem("salary-meter-v1", JSON.stringify(c)), cfgWith({ date: "2026-12-18" }));
+  await page.clock.install({ time: at("2026-12-18T10:00:00") });
+  await page.goto(base + "#shifts=" + encodeURIComponent("日班,7:30,17:00;多一班,08:00,17:00;再一班,08:00,17:00;第四班,08:00,17:00"));
+  await page.clock.runFor(1000);
+  assert.equal(await page.inputValue("#shift0-start"), "09:00");
+  assert.match(await page.textContent("#toast"), /格式不對/);
+  await context.close();
+});
