@@ -1296,7 +1296,8 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var pension = mi.pension;
     var sd = cfg.startDate ? parseDay(cfg.startDate) : null;
     var split = "平均分到這個月的 " + mi.days + " 個上班日，放假和國定假日不算，每個上班日累積 NT$" + fmt(mi.days ? mi.pay / mi.days : 0) + "（已過 " + Math.floor(done) + "/" + mi.days + " 天）。";
-    var lead = mi.share === 0 ? (sd.getMonth() + 1) + "/" + sd.getDate() + " 到職後才開始累積。"
+    // share 0: not started yet this month, or no workday in it at all (every weekday unticked, a rotation of days off) - then there may be no start date
+    var lead = mi.share === 0 ? (mi.wdAll ? (sd.getMonth() + 1) + "/" + sd.getDate() + " 到職後才開始累積。" : "這個月沒有排到上班日，月薪不會累積。")
       : mi.first ? "這個月從 " + (sd.getMonth() + 1) + "/" + sd.getDate() + " 到職，在職 " + mi.days + " 個上班日：月薪按 " + fmt(cfg.salary) + " × " + mi.days + " ÷ " + mi.wdAll + " = NT$" + fmt(mi.pay) +
         " 計，" + split + "勞保按天數計 NT$" + fmt(mi.labor) + "，健保月底在職就收整月 NT$" + fmt(mi.health) + "。"
       : "月薪 NT$" + fmt(mi.pay) + " " + split;

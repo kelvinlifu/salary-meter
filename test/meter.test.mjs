@@ -146,6 +146,18 @@ test("a day off says so; a day before the start date earns nothing", async () =>
   await before.close();
 });
 
+test("no start date and no workday ticked: the page still runs", async () => {
+  // share 0 used to read the start date for its note, and with none the start-up refresh() threw before setInterval(tick)
+  const p = await open(cfgWith({ date: "2026-12-18", type: "off" }, { startDate: "", workDays: [] }), "2026-12-18T10:00:00");
+  assert.equal((await p.read()).status, "放假中");
+  assert.match(await p.page.textContent("#mNote"), /這個月沒有排到上班日/);
+  const clock = await p.page.textContent("#clock");
+  await p.page.clock.runFor(2000);
+  assert.notEqual(await p.page.textContent("#clock"), clock);   // tick() keeps running
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("事假 13:00-18:00 deducts 5 hours at 月薪 ÷ 240, logged the next day", async () => {
   const p = await open(cfgWith({ date: "2026-11-18", leave: { kind: "personal", from: "13:00", to: "18:00" } }), "2026-11-18T19:00:00");
   await p.page.clock.setSystemTime(at("2026-11-19T09:30:00"));
