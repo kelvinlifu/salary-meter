@@ -1642,7 +1642,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   // LED, flap and plain redraw only the characters that changed
   var built = "", chars = [];
   function renderChars(v, kind) {
-    var str = Math.floor(v).toLocaleString("en-US") + "." + v.toFixed(2).split(".")[1];
+    var f = v.toFixed(2).split("."), str = (+f[0]).toLocaleString("en-US") + "." + f[1];   // both parts from one rounding: 99.996 is 100.00, not 99.00
     var key = kind + str.length;
     if (built !== key) {
       odo.className = "odo st-" + kind; odo.innerHTML = ""; chars = []; cells = [];
