@@ -1238,8 +1238,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       saveLog(); renderLog();
     }
 
-    // Month: salary and deductions accrue over the workdays' paid hours, days off and holidays add nothing; extras and leave come from the daily log
-    var mi = monthInfo(now), m = monthSums(now), cy = otCycle(now);
+    // Month: salary and deductions accrue over the workdays' paid hours, days off and holidays add nothing; extras and leave come from the daily log.
+    // The month is the shift's start day's (整班看上班日): a night shift from the month's last day is still that month after midnight
+    var mday = new Date(sh.s), mi = monthInfo(mday), m = monthSums(mday), cy = otCycle(mday);
     var done = workedDays(mi, t), frac = mi.days ? done / mi.days : 0;
     var mBase = mi.pay * frac, mIns = (mi.labor + mi.health) * frac, mW = mi.welfare * frac, mS = mi.self * frac;
     put("mBase", "NT$" + fmt(mBase));
@@ -1260,9 +1261,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     $("mOtBar").style.width = (Math.min(1, m.ot / (46 * H)) * 100) + "%";
     $("mOtBar").classList.toggle("o", m.ot > 40 * H);   // red from 40 hours, before the cap is reached
     // PAY_HOLIDAYS stops at its last year: past it, say so instead of guessing the holidays
-    var holLast = +PAY_HOLIDAYS[PAY_HOLIDAYS.length - 1].slice(0, 4), noHol = now.getFullYear() > holLast;
+    var holLast = +PAY_HOLIDAYS[PAY_HOLIDAYS.length - 1].slice(0, 4), noHol = mday.getFullYear() > holLast;
     $("mHol").hidden = !noHol;
-    if (noHol) put("mHol", now.getFullYear() + " 年的國定假日還沒加進來，這個月的國定假日會先當一般日子算，國定假日的工資不會自動多算；遇到國定假日，在「今天是」改成放假或國定假日出勤就好。");
+    if (noHol) put("mHol", mday.getFullYear() + " 年的國定假日還沒加進來，這個月的國定假日會先當一般日子算，國定假日的工資不會自動多算；遇到國定假日，在「今天是」改成放假或國定假日出勤就好。");
 
     // Saving goal: the month's take-home so far against what you want to put aside
     var G = cfg.saveGoal || 0;
@@ -1279,7 +1280,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 
     // The year so far (only worked out while its card is open)
     if ($("yearBox").open) {
-      var ys = yearStats(now, mBase);
+      var ys = yearStats(mday, mBase);
       put("yPay", "NT$" + fmt(ys.pay + ys.extra - ys.deduct));
       put("yExtra", "+NT$" + fmt(ys.extra));
       put("yOt", hours(ys.ot) + "（" + ys.otDays + " 天）");
@@ -1641,7 +1642,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   // LED, flap and plain redraw only the characters that changed
   var built = "", chars = [];
   function renderChars(v, kind) {
-    var str = Math.floor(v).toLocaleString("en-US") + "." + v.toFixed(2).split(".")[1];
+    var f = v.toFixed(2).split("."), str = (+f[0]).toLocaleString("en-US") + "." + f[1];   // both parts from one rounding: 99.996 is 100.00, not 99.00
     var key = kind + str.length;
     if (built !== key) {
       odo.className = "odo st-" + kind; odo.innerHTML = ""; chars = []; cells = [];

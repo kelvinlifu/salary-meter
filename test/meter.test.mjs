@@ -122,6 +122,21 @@ test("a night shift past midnight stays on the meter until its end", async () =>
   await p.close();
 });
 
+test("a night shift from the month's last day keeps the month card on that month after midnight", async () => {
+  // 夜輪 12/31 19:30 – 1/1 07:30 (整班看上班日): at 02:00 it is still December's, 5.5 of its 11 paid hours done
+  const p = await open(cfgWith({ date: "2026-12-31", shift: 2 }), "2027-01-01T02:00:00");
+  assert.equal((await p.read()).status, "跳表中");
+  assert.equal(await p.page.textContent("#mBase"), "NT$70,364"); // 72,000 × 21.5/22
+  assert.equal(await p.page.textContent("#mExtraLabel"), "加班／值班（11/21–12/20）");
+  // Once that shift is over (not punched: 4 hours past its end), the card moves on to January; 1/1 is a holiday
+  await p.page.clock.setSystemTime(at("2027-01-01T12:00:00"));
+  await p.page.clock.runFor(1000);
+  assert.equal(await p.page.textContent("#mBase"), "NT$0");
+  assert.equal(await p.page.textContent("#mExtraLabel"), "加班／值班（12/21–1/20）");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("a day off says so; a day before the start date earns nothing", async () => {
   const off = await open(cfgWith({ date: "2026-11-22", type: "off" }), "2026-11-22T11:00:00");
   assert.equal((await off.read()).status, "放假中");
