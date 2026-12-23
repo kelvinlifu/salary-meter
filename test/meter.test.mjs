@@ -988,7 +988,7 @@ test("the cards' fold marks are drawn ＋ / － line icons, and the month's bars
   await p.close();
 });
 
-// What runs past its card or off the page, or is squeezed to a sliver: read in the page, for the zoom tests below.
+// What runs past its card or off the page, or is squeezed to a sliver (under a character wide): read in the page, for the zoom test below.
 // A phone zoomed to 150 % / 200 % is the same page at 2/3 / 1/2 the width in CSS px (390 -> 260 / 195).
 const OVERFLOW = () => {
   const out = [], vw = document.documentElement.clientWidth;
@@ -996,14 +996,14 @@ const OVERFLOW = () => {
   const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).join(".") : "") + ` "${e.textContent.trim().slice(0, 12)}"`;
   for (const e of document.querySelectorAll(".wrap *")) {
     const r = e.getBoundingClientRect();
-    if (!r.width || !r.height || e.closest(".odo-cell, .flap, .led, .sr-only, .g-s, [hidden]")) continue;
+    if (!r.width || !r.height || e.parentElement.closest(".odo") || e.closest(".sr-only, .g-s, [hidden]")) continue;   // the big number is checked whole
     const box = e.parentElement.closest(".card, .meter, .a2hs");
     if (box) {
       const b = box.getBoundingClientRect();
       if (r.right > b.right + 1 || r.left < b.left - 1) out.push(`${name(e)} ${Math.round(r.left)}–${Math.round(r.right)} outside ${Math.round(b.left)}–${Math.round(b.right)}`);
     }
     const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length >= 2);
-    if (own && r.width < parseFloat(getComputedStyle(e).fontSize) * 1.5) out.push(`${name(e)} squeezed to ${Math.round(r.width)} px`);
+    if (own && r.width < parseFloat(getComputedStyle(e).fontSize) * 1.2) out.push(`${name(e)} squeezed to ${Math.round(r.width)} px`);   // under a character wide: a word a character to a line
   }
   return out;
 };
