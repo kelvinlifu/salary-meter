@@ -810,6 +810,26 @@ test("班別's time fields are wide enough for their time at every width (a tabl
   await p.close();
 });
 
+test("the settings' 自動 hint is as readable as the labels, and ticked boxes use the page's blue", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  const got = await p.page.evaluate(() => {
+    const field = document.getElementById("insLabor"), box = document.getElementById("lunchPaid");
+    const bill = getComputedStyle(document.documentElement).getPropertyValue("--bill").trim();
+    const probe = document.createElement("i"); probe.style.color = bill; document.body.appendChild(probe);
+    const billRgb = getComputedStyle(probe).color; probe.remove();
+    return { hint: getComputedStyle(field, "::placeholder").color, ground: getComputedStyle(field).backgroundColor, accent: getComputedStyle(box).accentColor, billRgb };
+  });
+  const lum = (rgb) => {
+    const c = rgb.match(/[\d.]+/g).slice(0, 3).map((x) => +x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  assert.ok(ratio(got.hint, got.ground) >= 4.5, `自動 hint ${got.hint} on ${got.ground}: ${ratio(got.hint, got.ground).toFixed(2)}:1`);
+  assert.equal(got.accent, got.billRgb);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("Chinese inside the number font uses a Chinese UI font before the generic monospace (細明體 on Windows)", async () => {
   const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
   const fams = await p.page.$$eval("#countdown, #mOt, #punchTime, #insLabor", (els) => els.map((e) => getComputedStyle(e).fontFamily));
