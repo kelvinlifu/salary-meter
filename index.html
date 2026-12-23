@@ -1122,7 +1122,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       }
       saveLog(); renderLog();
       Object.assign(cfg.today, dayStart(key)); cfg.today.date = key;
-      save(); renderToday(); $("rule").innerHTML = ruleText(); sh = currentShift(now);
+      // Everything written outside tick() follows the new day too (left open past midnight, or woken from sleep): 日薪 and the rule by the new month's workdays,
+      // the insurance table on 1/1, 上次匯出備份 N 天前, the rotation's 今天／明天; refresh() then runs this tick again on the new day
+      save(); renderToday(); renderCycle(); refresh(); return;
     }
     if (dateKey(t).slice(0, 7) !== logYm) renderLog(); // a new month: drop last month's records from the list
     var T = cfg.today.type;
@@ -1764,6 +1766,10 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   wake();
   // Ask the browser not to clear the settings and log under storage pressure; a home-screen app is cleared less often still
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
+  // Open twice (the home-screen app and a browser tab, two windows): each copy keeps the settings and log it loaded in memory and saves them whole,
+  // so the one that saves next would write back over what the other changed (a punch-out, a 補登, a restored backup). When the other copy saves, reload.
+  // Only this app's two keys: currency-converter and file-converter share this origin's localStorage
+  window.addEventListener("storage", function (e) { if (e.key === KEY || e.key === LOGKEY) location.reload(); });
   var HINTKEY = "salary-meter-a2hs-hint";
   var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
   try { $("a2hs").hidden = standalone || !!localStorage.getItem(HINTKEY); } catch (e) {}
@@ -1777,6 +1783,16 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 
 <script>
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").then(function (reg) {
+      // Left open for days (a home-screen app that is never closed): look for a new version each time the page comes back
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) reg.update().catch(function () {}); });
+    }).catch(function () {});
+  });
+  // A new version took over while the page was open: load it the next time the page is out of sight, not while it is being looked at.
+  // The very first install takes over too, with nothing to reload (the page had no service worker yet)
+  var swHad = !!navigator.serviceWorker.controller, swNew = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function () { if (swHad) swNew = true; swHad = true; });
+  document.addEventListener("visibilitychange", function () { if (document.hidden && swNew) location.reload(); });
 }
 </script>
