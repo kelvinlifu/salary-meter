@@ -73,3 +73,9 @@ test("activate carries the fonts over from the old cache, so the numbers keep th
   assert.equal(stores[CACHE].get(woff), "font");
   assert.equal(stores[CACHE].has(app), false);   // the app itself comes fresh from install, not from the old cache
 });
+
+test("the offline shell holds every icon the manifest names (the maskable one too)", () => {
+  const shell = vm.runInNewContext(src + ";SHELL", { self: { addEventListener() {} } });
+  const manifest = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "manifest.webmanifest"), "utf8"));
+  for (const icon of manifest.icons) assert.ok(shell.includes(icon.src), icon.src);
+});

@@ -1,6 +1,6 @@
 // Offline support: the app shell is cached on install; fonts are cached the first time they load.
-const CACHE = "salary-meter-v28";
-const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
+const CACHE = "salary-meter-v29";
+const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png"];
 
 // Google Fonts: the stylesheet (fonts.googleapis.com) and the font files (fonts.gstatic.com)
 const isFont = (url) => url.hostname.endsWith("googleapis.com") || url.hostname.endsWith("gstatic.com");

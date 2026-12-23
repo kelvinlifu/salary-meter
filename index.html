@@ -571,7 +571,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 
   var ver = 0;                         // bumped on every save: drops monthInfo()'s cache
   function save() { ver++; try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} }
-  function saveLog() { ver++; try { localStorage.setItem(LOGKEY, JSON.stringify(log)); } catch (e) {} }
+  function saveLog() { ver++; try { localStorage.setItem(LOGKEY, JSON.stringify(log)); } catch (e) {} renderBkWarn(); }
 
   var $ = function (id) { return document.getElementById(id); };
   function fmt(n) { return Math.round(n).toLocaleString("zh-TW"); }
@@ -1075,13 +1075,17 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       : "加班費和請假結算到月底，代表當月的加班和請假扣薪在當月發薪日一起算。";
     $("otBase").textContent = fmt(cfg.salary / 240);
     $("rule").innerHTML = ruleText();
-    var since = cfg.lastBackup ? Math.round((parseDay(dateKey(Date.now())) - parseDay(cfg.lastBackup)) / 864e5) : -1;
+    var since = backupDays();
     $("bkLast").textContent = since < 0 ? "還沒有匯出過備份。" : "上次匯出備份：" + cfg.lastBackup + (since ? "（" + since + " 天前）" : "（今天）");
-    $("bkWarn").hidden = !(Object.keys(log).length && (since < 0 || since > 30));
+    renderBkWarn();
     renderSums(since);
     lastOt = null;
     tick();
   }
+  // Days since the last exported backup, -1 when never
+  function backupDays() { return cfg.lastBackup ? Math.round((parseDay(dateKey(Date.now())) - parseDay(cfg.lastBackup)) / 864e5) : -1; }
+  // 該備份了 on the settings card: also from saveLog(), so the first record shows it right away, not after the next settings change or reload
+  function renderBkWarn() { var since = backupDays(); $("bkWarn").hidden = !(Object.keys(log).length && (since < 0 || since > 30)); }
   // One line of current values on each settings group's summary
   function renderSums(since) {
     var pd = Math.round(cfg.payDay || 0), n = cfg.cycle.days.length, x = insurance(new Date().getFullYear());
@@ -1566,7 +1570,8 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     $("lfShift").value = td.shift;
     $("lfPunch").value = (cfg.shifts[td.shift] || cfg.shifts[0]).end;
   }
-  function closeForm() { $("logForm").hidden = true; editingKey = null; }
+  // Hiding the form drops the focus of its button to the top of the page: put it on 補登一天 instead
+  function closeForm() { var had = $("logForm").contains(document.activeElement); $("logForm").hidden = true; editingKey = null; if (had) $("logAdd").focus(); }
   ["lfDate", "lfType", "lfShift", "lfPunch", "lfDuty", "lfLeave", "lfLeaveFrom", "lfLeaveTo"].forEach(function (id) {
     $(id).addEventListener("input", updatePreview);
     $(id).addEventListener("change", updatePreview);
