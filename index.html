@@ -41,6 +41,8 @@ img { max-width: 100%; }
   --track: #dbe8f5;      /* empty part of the bars */
   --lunch: #c9a227;
   --ot: #c94a30;         /* overtime (dark enough for small text on white, 4.5:1) */
+  /* light theme: a soft shadow under the white cards, so they stand off the pale grey ground (the 1px edge alone was faint); none in dark */
+  --card-shadow: 0 1px 2px rgba(16, 32, 47, .06), 0 6px 16px -10px rgba(16, 32, 47, .16);
   --font-display: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
   --font-body: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
   /* Chinese inside the number font (上午 in a time field, （二） in the records, 放假, 小時) takes a Chinese UI font, not the
@@ -55,6 +57,7 @@ img { max-width: 100%; }
     --bg: #0d141b; --panel: #151f29; --ink: #e6ecf2; --muted: #93a3b3; --line: #26333f;
     --meter: #060b10; --meter-ink: #ffd166; --meter-dim: #6f8597;
     --bill: #6fa8e0; --bill-soft: #1c3247; --track: #2a4866; --lunch: #d9b23c; --ot: #ff8a6b;
+    --card-shadow: none;
     color-scheme: dark;
   }
 }
@@ -62,6 +65,7 @@ img { max-width: 100%; }
   --bg: #0d141b; --panel: #151f29; --ink: #e6ecf2; --muted: #93a3b3; --line: #26333f;
   --meter: #060b10; --meter-ink: #ffd166; --meter-dim: #6f8597;
   --bill: #6fa8e0; --bill-soft: #1c3247; --track: #2a4866; --lunch: #d9b23c; --ot: #ff8a6b;
+  --card-shadow: none;
   color-scheme: dark;
 }
 
@@ -156,7 +160,7 @@ button, summary, .odo, .check { -webkit-user-select: none; user-select: none; }
 .rates b { font-family: var(--font-num); font-weight: 500; font-variant-numeric: tabular-nums; font-size: 1rem; color: #e9eef3; }
 
 /* Cards */
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--card-shadow); }
 .card h2 { font-size: .8rem; letter-spacing: .14em; color: var(--muted); margin: 0; font-weight: 700; }
 .bar { position: relative; height: 14px; background: var(--track); border-radius: 7px; overflow: hidden; }
 .bar .fill, .bar .fillOt { position: absolute; top: 0; bottom: 0; width: 0; transition: width .4s linear; }
@@ -168,7 +172,7 @@ button, summary, .odo, .check { -webkit-user-select: none; user-select: none; }
 .bar-legend .o { color: var(--ot); }
 .countdown { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .countdown .big { font-family: var(--font-num); font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.countdown .pct { color: var(--muted); font-size: .9rem; }
+.countdown .pct { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }   /* 已完成 37.5% ticks up: digits of one width, so the line doesn't wiggle */
 .month { color: var(--muted); font-size: .9rem; margin: 0; }
 .month b { color: var(--ink); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .month .o { color: var(--ot); }

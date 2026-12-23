@@ -830,6 +830,21 @@ test("the settings' 自動 hint is as readable as the labels, and ticked boxes u
   await p.close();
 });
 
+test("light theme: the cards have a soft shadow off the grey ground (none in dark); 已完成 N% has digits of one width", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  const look = () => p.page.$$eval("section.card, details.card", (els) => els.map((e) => getComputedStyle(e).boxShadow));
+  await p.page.emulateMedia({ colorScheme: "light" });
+  const light = await look();
+  assert.ok(light.length >= 5);
+  for (const s of light) assert.match(s, /rgba\(16, 32, 47, 0\.06\)/, s);
+  await p.page.emulateMedia({ colorScheme: "dark" });
+  for (const s of await look()) assert.equal(s, "none");
+  assert.match(await p.page.textContent("#pct"), /^已完成 \d+\.\d%$/);
+  assert.equal(await p.page.$eval("#pct", (e) => getComputedStyle(e).fontVariantNumeric), "tabular-nums");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("Chinese inside the number font uses a Chinese UI font before the generic monospace (細明體 on Windows)", async () => {
   const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
   const fams = await p.page.$$eval("#countdown, #mOt, #punchTime, #insLabor", (els) => els.map((e) => getComputedStyle(e).fontFamily));
