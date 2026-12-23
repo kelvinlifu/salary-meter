@@ -176,7 +176,10 @@ body {
   font: inherit; font-size: .92rem; padding: 10px 16px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--line); background: var(--bg); color: var(--ink);
 }
-.seg button:hover { border-color: var(--bill); }
+/* A mouse gets a hover edge on the outlined buttons (not on phones, where it would stick after a tap); like currency-converter */
+@media (hover: hover) {
+  .seg button:hover, .ghost-btn:not(.danger):hover, .inline button:hover { border-color: var(--bill); }
+}
 .seg button[aria-checked="true"] { background: var(--bill); border-color: var(--bill); color: var(--panel); font-weight: 700; }
 .rule { font-size: .85rem; color: var(--muted); margin: 0; padding: 10px 12px; background: var(--bg); border-radius: 8px; }
 .rule b { color: var(--ink); font-weight: 500; }
@@ -209,6 +212,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; min-width: 0; min-height: 44px;
 }
 .form input[type="text"], .form select { font-family: var(--font-body); }
+.form input::placeholder { color: var(--muted); opacity: 1; }   /* 自動：NT$… says what is used: 4.5:1 like the labels (the browser's own light grey is faint on the light field) */
 .inline { display: flex; gap: 6px; }
 .inline button { font: inherit; font-size: .85rem; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 0 12px; cursor: pointer; white-space: nowrap; }
 .workdays { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
@@ -221,7 +225,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .logmonth { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); }
 .logmonth select { font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-height: 44px; }
 .check { display: flex; flex-direction: row !important; align-items: center; gap: 8px !important; color: var(--ink) !important; }
-.check input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex: none; }
+.check input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--bill); }   /* ticked in the same blue as the picked 今天是 button */
 .hint { font-size: .8rem; color: var(--muted); margin: 0; }
 .sub { font-size: .82rem; font-weight: 700; color: var(--ink); margin: 6px 0 0; }
 .shifts { display: flex; flex-direction: column; gap: 10px; }
@@ -229,7 +233,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .shift label { display: flex; flex-direction: column; gap: 2px; font-size: .8rem; color: var(--muted); min-width: 0; }
 .shift input { font: inherit; font-family: var(--font-num); font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 100%; min-width: 0; min-height: 44px; }
 .shift input[type="text"] { font-family: var(--font-body); }
-@media (max-width: 560px) {
+/* Phones and tablets (the column is 640 px at most): two to a row - five to a row left a time field about 100 px wide,
+   too narrow for 上午 07:30 and its clock button. A computer's settings run across both columns, where five fit. */
+@media (max-width: 1023px) {
   .shift { grid-template-columns: 1fr 1fr; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
   .shift label:first-child { grid-column: 1 / -1; }
 }

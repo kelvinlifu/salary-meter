@@ -790,6 +790,46 @@ test("on a computer the cards sit in two columns (today left, the month right), 
   await p.close();
 });
 
+test("班別's time fields are wide enough for their time at every width (a tablet too)", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  await p.page.evaluate(() => { document.querySelectorAll("details").forEach((d) => { d.open = true; }); });
+  // What a time field needs: the same field, unsized (its own width fits 上午 07:30 and the clock button)
+  const widths = () => p.page.evaluate(() => {
+    const fields = [...document.querySelectorAll(".shift input[type=time]")];
+    const probe = fields[0].cloneNode(); probe.removeAttribute("id"); probe.style.cssText = "width:auto;min-width:0;position:absolute;visibility:hidden";
+    fields[0].parentNode.appendChild(probe);
+    const need = probe.getBoundingClientRect().width; probe.remove();
+    return { need: Math.round(need), have: Math.round(Math.min(...fields.map((e) => e.getBoundingClientRect().width))) };
+  });
+  for (const width of [390, 800, 1024, 1280]) {
+    await p.page.setViewportSize({ width, height: 900 });
+    const w = await widths();
+    assert.ok(w.have >= w.need, `at ${width} px the narrowest time field is ${w.have} px, its time needs ${w.need} px`);
+  }
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("the settings' 自動 hint is as readable as the labels, and ticked boxes use the page's blue", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  const got = await p.page.evaluate(() => {
+    const field = document.getElementById("insLabor"), box = document.getElementById("lunchPaid");
+    const bill = getComputedStyle(document.documentElement).getPropertyValue("--bill").trim();
+    const probe = document.createElement("i"); probe.style.color = bill; document.body.appendChild(probe);
+    const billRgb = getComputedStyle(probe).color; probe.remove();
+    return { hint: getComputedStyle(field, "::placeholder").color, ground: getComputedStyle(field).backgroundColor, accent: getComputedStyle(box).accentColor, billRgb };
+  });
+  const lum = (rgb) => {
+    const c = rgb.match(/[\d.]+/g).slice(0, 3).map((x) => +x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  assert.ok(ratio(got.hint, got.ground) >= 4.5, `自動 hint ${got.hint} on ${got.ground}: ${ratio(got.hint, got.ground).toFixed(2)}:1`);
+  assert.equal(got.accent, got.billRgb);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("Chinese inside the number font uses a Chinese UI font before the generic monospace (細明體 on Windows)", async () => {
   const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
   const fams = await p.page.$$eval("#countdown, #mOt, #punchTime, #insLabor", (els) => els.map((e) => getComputedStyle(e).fontFamily));
