@@ -336,13 +336,14 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .log .amt { display: flex; flex-direction: column; align-items: flex-end; color: var(--ink); }
 /* Below 360 px (after the rules it changes) - a phone zoomed to 150-200 % (260 / 195 px), or a very small one: a record's words go on their own line under its date,
    amount and 修改 (side by side they left the words a few px wide), 班別's fields one to a row (two left a time field too narrow for its time),
-   and the ledger's words (特休) may wrap */
+   and a long ledger value (特休) goes under its label */
 @media (max-width: 359px) {
   .log li { flex-wrap: wrap; row-gap: 2px; }
   .log .info { order: 1; flex-basis: 100%; }
   .log .amt { margin-left: auto; }
   .shift { grid-template-columns: 1fr; }
-  .ledger dd { white-space: normal; text-align: right; }   /* 特休's 到職滿半年（2027/5/1 起…） ran past the card on one line */
+  .ledger div { flex-wrap: wrap; }   /* a long value (特休's 到職滿半年（2027/5/1 起…）) goes under its label, at the right, instead of past the card */
+  .ledger dd { white-space: normal; text-align: right; margin-left: auto; }
 }
 /* Computer (1024 px and wider): two columns side by side - left the meter, 距離下班 and 今天是 (today), right 本月薪水,
    存錢目標, the records and 今年戰績 (the month); the settings run across both, their fields three to a row.
