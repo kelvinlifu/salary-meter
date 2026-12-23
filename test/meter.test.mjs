@@ -1010,6 +1010,7 @@ const OVERFLOW = () => {
 
 test("zoomed to 150 % and 200 % on a phone, nothing runs past its card or off the page, in every number style", async () => {
   const rec = { type: "normal", shift: 0, punch: 0, leave: { kind: "personal", from: "09:00", to: "12:00" }, ot: 2, extra: 600, deduct: 900 };
+  const bad = [];
   for (const numStyle of ["odo", "led", "flap", "plain"]) {
     const p = await open(cfgWith({ date: "2026-12-02" }, { numStyle }), "2026-12-02T17:59:00", { "2026-12-01": rec });
     await p.page.evaluate(() => { document.querySelectorAll("details").forEach((d) => { d.open = true; }); });
@@ -1017,10 +1018,10 @@ test("zoomed to 150 % and 200 % on a phone, nothing runs past its card or off th
     for (const width of [260, 195]) {
       await p.page.setViewportSize({ width, height: Math.round(width * 844 / 390) });
       await p.page.clock.runFor(1500);
-      const bad = await p.page.evaluate(OVERFLOW);
-      assert.deepEqual(bad, [], `${numStyle} at ${width} px:\n` + bad.join("\n"));
+      for (const b of await p.page.evaluate(OVERFLOW)) bad.push(`${numStyle} at ${width} px: ${b}`);
     }
     assert.deepEqual(p.errors, []);
     await p.close();
   }
+  assert.deepEqual(bad, [], bad.join("\n"));
 });
