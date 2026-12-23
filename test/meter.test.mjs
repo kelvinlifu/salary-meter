@@ -811,3 +811,24 @@ test("open in two tabs: a change in one reloads the other, which then doesn't wr
   assert.deepEqual(otherErrors, []);
   await p.close();
 });
+
+test("補登 for another day: the focus goes back to 補登一天, and the first record shows 該備份了 right away", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }, { lastBackup: "" }), "2026-12-02T10:00:00");
+  assert.equal(await p.page.isHidden("#bkWarn"), true);   // nothing to back up yet
+  await p.page.click("#logAdd");
+  await p.page.fill("#lfDate", "2026-12-01");
+  await p.page.fill("#lfPunch", "20:00");   // 2 hours past 18:00
+  await p.page.click("#logForm button[type=submit]");
+  await p.page.clock.runFor(500);
+  assert.equal((await p.log())["2026-12-01"].ot, 2 * 3600e3);
+  assert.equal(await p.page.isVisible("#logForm"), false);
+  assert.equal(await p.page.evaluate(() => document.activeElement.id), "logAdd");
+  assert.equal(await p.page.isVisible("#bkWarn"), true);
+  await p.page.click("#logList button");   // 修改 → 刪除這筆: the warning goes with the last record
+  await p.page.click("#lfDelete");
+  await p.page.clock.runFor(500);
+  assert.equal(await p.page.evaluate(() => document.activeElement.id), "logAdd");
+  assert.equal(await p.page.isHidden("#bkWarn"), true);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
