@@ -104,7 +104,7 @@ body {
 /* Odometer: one rolling drum per digit, cents on gold drums like a taxi meter */
 .amount { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
 .amount .cur { font-family: var(--font-odo); font-size: 1.3rem; color: var(--meter-dim); letter-spacing: .04em; }
-.odo { display: inline-flex; align-items: center; gap: .06em; font-family: var(--font-odo); font-weight: 500; font-size: clamp(2.2rem, 11vw, 4rem); line-height: 1; }
+.odo { display: inline-flex; align-items: center; gap: .06em; font-family: var(--font-odo); font-weight: 500; font-size: clamp(1.3rem, 11vw, 4rem); line-height: 1; }   /* the floor only applies below 320 px (a phone zoomed to 150-200 %): 2.2rem ran past the meter there */
 .odo-cell {
   position: relative; display: inline-block; width: .7em; height: 1.24em; overflow: hidden; border-radius: .08em;
   background: linear-gradient(180deg, var(--drum-edge) 0%, var(--drum) 30%, var(--drum-hi) 50%, var(--drum) 70%, var(--drum-edge) 100%);
@@ -141,7 +141,7 @@ body {
 .flap.go .t { animation: flip .16s ease-out; }
 @keyframes flip { from { transform: perspective(2em) rotateX(-80deg); opacity: .3; } to { transform: none; opacity: 1; } }
 /* Plain big numbers */
-.st-plain { align-items: baseline; font-weight: 300; font-size: clamp(3rem, 15vw, 5rem); color: var(--meter-ink); text-shadow: 0 0 24px rgba(255, 209, 102, .25); font-variant-numeric: tabular-nums; }
+.st-plain { align-items: baseline; font-weight: 300; font-size: clamp(1.8rem, 15vw, 5rem); color: var(--meter-ink); text-shadow: 0 0 24px rgba(255, 209, 102, .25); font-variant-numeric: tabular-nums; }
 .st-plain small { font-size: .45em; opacity: .75; margin-left: .04em; }
 @media (prefers-reduced-motion: reduce) { .flap.go .t { animation: none; } }
 .split { font-size: .85rem; color: var(--meter-dim); margin: -6px 0 0; font-variant-numeric: tabular-nums; }
@@ -261,6 +261,14 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   .form { grid-template-columns: 1fr; }
   .rates b { font-size: .9rem; }
 }
+/* Below 360 px - a phone zoomed to 150-200 % (260 / 195 px), or a very small one: a record's words go on their own line under its date,
+   amount and 修改 (side by side they left the words a few px wide), and 班別's fields one to a row (two left a time field too narrow for its time) */
+@media (max-width: 359px) {
+  .log li { flex-wrap: wrap; row-gap: 2px; }
+  .log .info { order: 1; flex-basis: 100%; }
+  .log .amt { margin-left: auto; }
+  .shift { grid-template-columns: 1fr; }
+}
 @media (prefers-reduced-motion: reduce) {
   .chip::before { animation: none !important; }
   .bar .fill, .bar .fillOt, .toast { transition: none; }
@@ -295,7 +303,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .ghost-btn { font: inherit; font-weight: 500; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
 .ghost-btn.danger { color: var(--ot); border-color: var(--ot); margin-left: auto; }
 /* Overtime log */
-.log-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.log-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
 .log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .log li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .log li:last-child { border-bottom: none; }
@@ -322,7 +330,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .m-hero span, .m-ot span { color: var(--muted); font-size: .9rem; }
 .m-hero small, .m-ot small { font-size: .78rem; }
 .m-hero b { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 1.7rem; line-height: 1.2; }
-.m-ot { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.m-ot { display: flex; justify-content: space-between; align-items: baseline; gap: 0 10px; flex-wrap: wrap; }
 .m-ot b { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 500; }
 .m-ot b.o { color: var(--ot); }
 .goal-bar.m-otbar { height: 6px; margin: -6px 0 0; }
