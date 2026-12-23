@@ -755,3 +755,24 @@ test("a #shifts= link in the wrong shape changes nothing", async () => {
   assert.match(await page.textContent("#toast"), /格式不對/);
   await context.close();
 });
+
+test("a settings number the page can't use goes back to the saved one when leaving the field, with a toast", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }, { payDay: 0 }), "2026-12-02T10:00:00");
+  const saved = () => p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")));
+  await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; });
+  await p.page.fill("#payDay", "10.5"); // a day of the month must be whole
+  await p.page.focus("#salary");       // leaving the field
+  assert.equal((await saved()).payDay, 0);
+  assert.equal(await p.page.inputValue("#payDay"), "0");
+  assert.match(await p.page.textContent("#toast"), /發薪日要填 0–28 的整數/);
+  await p.page.fill("#salary", "");
+  await p.page.focus("#otCut");
+  assert.equal((await saved()).salary, SALARY);
+  assert.equal(await p.page.inputValue("#salary"), String(SALARY));
+  await p.page.fill("#otUnit", "0.01"); // would toast every 0.6 seconds of overtime
+  await p.page.focus("#salary");
+  assert.notEqual((await saved()).otUnit, 0.01);
+  assert.equal(await p.page.inputValue("#otUnit"), "30");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
