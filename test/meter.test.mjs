@@ -751,6 +751,29 @@ test("on a phone, the settings' and 調整今天's fields are at least 44 px tal
   await p.close();
 });
 
+test("on a computer the cards sit in two columns (today left, the month right), on a phone in one; the settings run across", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  const boxes = () => p.page.evaluate(() => Object.fromEntries(["#earned", "#countdown", "#types", "#mFull", "#logList", "#yearBox", "#settingsBox"]
+    .map((sel) => { const card = document.querySelector(sel).closest(".meter, .card"); const r = card.getBoundingClientRect(); return [sel, { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width) }]; })));
+  await p.page.setViewportSize({ width: 1280, height: 800 });
+  let b = await boxes();
+  for (const sel of ["#countdown", "#types"]) assert.equal(b[sel].x, b["#earned"].x, sel);
+  for (const sel of ["#logList", "#yearBox"]) assert.equal(b[sel].x, b["#mFull"].x, sel);
+  assert.ok(b["#mFull"].x >= b["#earned"].x + b["#earned"].w, JSON.stringify(b));
+  assert.equal(b["#mFull"].y, b["#earned"].y);   // both columns start at the top
+  assert.equal(b["#settingsBox"].x, b["#earned"].x);
+  assert.ok(b["#settingsBox"].w >= b["#earned"].w * 2, JSON.stringify(b));
+  assert.ok(b["#settingsBox"].w <= 1120);
+  await p.page.setViewportSize({ width: 390, height: 844 });
+  b = await boxes();
+  const order = ["#earned", "#countdown", "#types", "#mFull", "#logList", "#yearBox", "#settingsBox"];
+  for (const sel of order) { assert.equal(b[sel].x, b["#earned"].x, sel); assert.equal(b[sel].w, b["#earned"].w, sel); }
+  assert.ok(b["#earned"].w >= 340, JSON.stringify(b));   // one column across the phone
+  for (let i = 1; i < order.length; i++) assert.ok(b[order[i]].y > b[order[i - 1]].y, `${order[i]} under ${order[i - 1]}`);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("a #shifts= link sets the shifts' names and hours, keeps their breaks, and 復原 puts them back", async () => {
   const context = await browser.newContext({ serviceWorkers: "block", timezoneId: "Asia/Taipei" });
   const page = await context.newPage();
