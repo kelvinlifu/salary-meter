@@ -187,7 +187,9 @@ body {
 /* Buys */
 .goal-num { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 1.2rem; }
 .goal-bar { height: 10px; background: var(--track); border-radius: 5px; overflow: hidden; margin: 10px 0; }
-.goal-bar i { display: block; height: 100%; width: 0; background: var(--bill); }
+.goal-bar i { display: block; height: 100%; width: 0; background: var(--bill); animation: bar-fill .8s cubic-bezier(.2, .8, .2, 1) .1s backwards; }
+/* 本月加班 and 存錢目標's bars grow from 0 when the card shows (like the personal apps' .bar-fill); the width is set inline, so the keyframe needs only the start */
+@keyframes bar-fill { from { width: 0; } }
 .goal-bar + .hint + .hint { margin-top: 6px; }
 #yearBox .ledger { margin-top: 10px; }
 .warn { color: var(--ot); font-weight: 500; font-size: .85rem; }
@@ -195,8 +197,16 @@ body {
 /* Forms */
 details.card > summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
 details.card > summary::-webkit-details-marker, .grp > summary::-webkit-details-marker { display: none; }
-details.card > summary::after, .grp > summary::after { content: "＋"; color: var(--muted); }
-details[open].card > summary::after, .grp[open] > summary::after { content: "－"; }
+/* The fold mark is a drawn line icon (stroke 2 of 24, like the other line icons), not the font's full-width ＋／－, whose weight and position change from font to font */
+details.card > summary::after, .grp > summary::after {
+  content: ""; flex: none; width: 18px; height: 18px; background: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+details[open].card > summary::after, .grp[open] > summary::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+}
 /* Settings groups: each summary line shows the group's current values */
 .grp { border-top: 1px solid var(--line); padding-top: 4px; display: flex; flex-direction: column; gap: 12px; }
 .grp > summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 44px; }
@@ -254,6 +264,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 @media (prefers-reduced-motion: reduce) {
   .chip::before { animation: none !important; }
   .bar .fill, .bar .fillOt, .toast { transition: none; }
+  .goal-bar i { animation: none; }
 }
 /* Punch-out */
 .punch { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
