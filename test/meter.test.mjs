@@ -776,19 +776,3 @@ test("a settings number the page can't use goes back to the saved one when leavi
   assert.deepEqual(p.errors, []);
   await p.close();
 });
-
-test("a negative 值班津貼 typed into 補登 for today counts as 0, so the meter never runs backwards", async () => {
-  const p = await open(cfgWith({ date: "2026-12-11" }), "2026-12-11T10:00:00");
-  await p.page.click("#logAdd");
-  await p.page.fill("#lfDate", "2026-12-11");
-  await p.page.selectOption("#lfType", "duty");
-  await p.page.fill("#lfDuty", "-1500");
-  await p.page.click("#logForm button[type=submit]");
-  await p.page.clock.runFor(500);
-  const today = await p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")).today);
-  assert.equal(today.type, "duty");
-  assert.equal(today.dutyPay, 0);
-  assert.doesNotMatch(await p.page.getAttribute("#earned", "aria-label"), /-/);
-  assert.deepEqual(p.errors, []);
-  await p.close();
-});

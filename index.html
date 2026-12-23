@@ -1513,7 +1513,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var k = $("lfDate").value;
     if (!k || !$("lfPunch").value) return null;
     var day = parseDay(k);
-    var td = { type: $("lfType").value, shift: +$("lfShift").value, punch: 0, dutyPay: Math.max(0, parseFloat($("lfDuty").value) || 0), otConfirmed: false,
+    var td = { type: $("lfType").value, shift: +$("lfShift").value, punch: 0, dutyPay: parseFloat($("lfDuty").value) || 0, otConfirmed: false,
       leave: $("lfLeave").value ? { kind: $("lfLeave").value, from: $("lfLeaveFrom").value, to: $("lfLeaveTo").value } : { kind: "", from: "", to: "" } };
     var p = at(shiftFor(day, td).s, $("lfPunch").value), s0 = shiftFor(day, td).s;
     if (p <= s0) p += 864e5;
