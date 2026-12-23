@@ -41,7 +41,9 @@ test("an error with nothing cached is still shown", async () => {
 
 test("activate removes only this app's old caches (the other kelvinlifu.github.io apps share the origin's caches)", async () => {
   const handlers = {}, deleted = [];
-  const caches = { keys: async () => ["salary-meter-v22", "salary-meter-v23", "salary-meter-v24", "currency-converter-v6", "file-converter-v3", "file-converter-ffmpeg-core-0.12.10"], delete: async (k) => { deleted.push(k); return true; } };
+  const none = { keys: async () => [], match: async () => undefined, put: async () => {} };
+  const caches = { keys: async () => ["salary-meter-v22", "salary-meter-v23", "salary-meter-v24", "currency-converter-v6", "file-converter-v3", "file-converter-ffmpeg-core-0.12.10"],
+    open: async () => none, delete: async (k) => { deleted.push(k); return true; } };
   const self = { addEventListener: (t, f) => { handlers[t] = f; }, clients: { claim: () => {} } };
   vm.runInNewContext(src, { self, caches, location: { origin: ORIGIN }, URL, Promise, setTimeout });
   let wait;
@@ -49,4 +51,25 @@ test("activate removes only this app's old caches (the other kelvinlifu.github.i
   await wait;
   const keep = vm.runInNewContext(src + ";CACHE", { self: { addEventListener() {} } });
   assert.deepEqual(deleted.sort(), ["salary-meter-v22", "salary-meter-v23", "salary-meter-v24"].filter((k) => k !== keep));
+});
+
+test("activate carries the fonts over from the old cache, so the numbers keep their font offline after an update", async () => {
+  const css = "https://fonts.googleapis.com/css2?family=Oswald", woff = "https://fonts.gstatic.com/s/oswald/v53/a.woff2", app = ORIGIN + "/salary-meter/index.html";
+  const stores = { "salary-meter-v1": new Map([[css, "css"], [woff, "font"], [app, "old app"]]), "currency-converter-v6": new Map([[ORIGIN + "/currency-converter/index.html", "x"]]) };
+  const url = (r) => (typeof r === "string" ? r : r.url);
+  const open = async (k) => {
+    const m = (stores[k] ??= new Map());
+    return { keys: async () => [...m.keys()].map((u) => ({ url: u })), match: async (r) => m.get(url(r)), put: async (r, res) => { m.set(url(r), res); } };
+  };
+  const handlers = {};
+  vm.runInNewContext(src, { self: { addEventListener: (t, f) => { handlers[t] = f; }, clients: { claim: () => {} } },
+    caches: { open, keys: async () => Object.keys(stores), delete: async (k) => delete stores[k] }, location: { origin: ORIGIN }, URL, Promise, setTimeout });
+  let wait;
+  handlers.activate({ waitUntil: (p) => { wait = p; } });
+  await wait;
+  const CACHE = vm.runInNewContext(src + ";CACHE", { self: { addEventListener() {} } });
+  assert.deepEqual(Object.keys(stores).sort(), ["currency-converter-v6", CACHE].sort());
+  assert.equal(stores[CACHE].get(css), "css");
+  assert.equal(stores[CACHE].get(woff), "font");
+  assert.equal(stores[CACHE].has(app), false);   // the app itself comes fresh from install, not from the old cache
 });

@@ -1,6 +1,9 @@
 // Offline support: the app shell is cached on install; fonts are cached the first time they load.
-const CACHE = "salary-meter-v27";
+const CACHE = "salary-meter-v28";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
+
+// Google Fonts: the stylesheet (fonts.googleapis.com) and the font files (fonts.gstatic.com)
+const isFont = (url) => url.hostname.endsWith("googleapis.com") || url.hostname.endsWith("gstatic.com");
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -9,8 +12,18 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      // Only this app's own old caches: the other apps on kelvinlifu.github.io (currency-converter, file-converter) share the origin's caches
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k.startsWith("salary-meter-")).map((k) => caches.delete(k))))
+      .then((keys) => {
+        // Only this app's own old caches: the other apps on kelvinlifu.github.io (currency-converter, file-converter) share the origin's caches
+        const old = keys.filter((k) => k !== CACHE && k.startsWith("salary-meter-"));
+        // The fonts are cached the first time they load, not on install: carry them over (as file-converter does its vendor/),
+        // or the numbers lose their font when the first open after an update is offline
+        return caches.open(CACHE)
+          .then((cache) => Promise.all(old.map((k) => caches.open(k).then((o) => o.keys().then((reqs) => Promise.all(reqs
+            .filter((r) => isFont(new URL(r.url)))
+            .map((r) => cache.match(r).then((have) => have || o.match(r).then((res) => res && cache.put(r, res))))))))))
+          .catch(() => {})
+          .then(() => Promise.all(old.map((k) => caches.delete(k))));
+      })
       .then(() => self.clients.claim())
   );
 });
@@ -32,7 +45,7 @@ self.addEventListener("fetch", (e) => {
         .then((res) => (res && res.ok ? res : cached().then((r) => r || res || net)))
         .catch(cached)
     );
-  } else if (url.hostname.endsWith("googleapis.com") || url.hostname.endsWith("gstatic.com")) {
+  } else if (isFont(url)) {
     e.respondWith(
       caches.match(e.request).then((r) => r || fetch(e.request).then((res) => {
         if (res.ok || res.type === "opaque") { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); } return res;

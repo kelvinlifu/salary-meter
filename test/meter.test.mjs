@@ -776,3 +776,38 @@ test("a settings number the page can't use goes back to the saved one when leavi
   assert.deepEqual(p.errors, []);
   await p.close();
 });
+
+test("left open past midnight into a new month: 日薪 and 上次匯出備份 follow the new day", async () => {
+  // November 2026 has 21 workdays (72,000 ÷ 21 = 3,429 a day), December 22 (3,273)
+  const p = await open(cfgWith({ date: "2026-11-30" }), "2026-11-30T10:00:00");
+  assert.equal(await p.page.textContent("#perDay"), "3,429");
+  assert.match(await p.page.textContent("#bkLast"), /11 天前/);
+  await p.page.clock.setSystemTime(at("2026-12-01T10:00:00"));
+  await p.page.clock.runFor(1000);
+  assert.equal(await p.page.textContent("#perDay"), "3,273");
+  assert.match(await p.page.textContent("#bkLast"), /12 天前/);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("open in two tabs: a change in one reloads the other, which then doesn't write its old copy back", async () => {
+  const p = await open(cfgWith({ date: "2026-11-18" }), "2026-11-18T10:00:00");
+  const other = await p.page.context().newPage();
+  const otherErrors = [];
+  other.on("pageerror", (e) => otherErrors.push(e.message));
+  await other.goto(base);
+  await p.page.clock.runFor(1000);
+  assert.equal(await other.textContent("#otBase"), "300");
+  const reloaded = other.waitForEvent("load");
+  await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; });
+  await p.page.fill("#salary", "60000");
+  await reloaded;
+  await p.page.clock.runFor(1000);
+  assert.equal(await other.textContent("#otBase"), "250");   // 60,000 ÷ 240
+  await other.locator("#types button", { hasText: "休息日加班" }).click();   // a save in the other tab
+  const saved = await other.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")));
+  assert.equal(saved.salary, 60000);
+  assert.equal(saved.today.type, "rest");
+  assert.deepEqual(otherErrors, []);
+  await p.close();
+});
