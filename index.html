@@ -25,7 +25,8 @@ img { max-width: 100%; }
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Oswald:wght@300;500&display=swap">
 <style>
-/* Layout: one column like a taxi meter — the big ticking number on top, the day's bar, today's shift type, the month, settings folded at the bottom. */
+/* Layout: one column like a taxi meter — the big ticking number on top, the day's bar, today's shift type, the month, settings folded at the bottom.
+   A computer gets two columns (today | the month) from 1024 px: see the last rules. */
 :root {
   --bg: #eef1f4;
   --panel: #ffffff;
@@ -311,12 +312,23 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .payday.today b, .payday.today span { color: var(--ot); font-weight: 700; }
 .a2hs { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 0 6px 0 14px; border-radius: 10px; background: var(--bill-soft); font-size: .85rem; }
 .log .amt { display: flex; flex-direction: column; align-items: flex-end; color: var(--ink); }
+/* Computer (1024 px and wider): two columns side by side - left the meter, 距離下班 and 今天是 (today), right 本月薪水,
+   存錢目標, the records and 今年戰績 (the month); the settings run across both, their fields three to a row.
+   On a phone .col is display: contents, so its cards stay in .wrap's single column exactly as before. */
+.col { display: contents; }
+@media (min-width: 1024px) {
+  .wrap { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 20px 24px; }
+  .col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  #settingsBox { grid-column: 1 / -1; }
+  #settingsBox .form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 </style>
 
 
 <div class="wrap">
   <h1 class="sr-only">薪水跳表機</h1>
 
+  <div class="col">
   <section class="meter" aria-live="off">
     <div class="meter-top">
       <span class="meter-label">今日已入帳<span class="clock" id="clock">--:--:--</span></span>
@@ -376,7 +388,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       <p class="hint">過了表定下班時間會先問你還在不在加班。按了「還在加班」卻忘了按下班，最多算到表定下班後 4 小時。換日後會自動依上班日或輪班週期帶入當天的班。</p>
     </details>
   </section>
+  </div>
 
+  <div class="col">
   <section class="card">
     <h2>本月薪水</h2>
     <div class="m-hero"><span>預估整月實領<small>（加班算到目前）</small></span><b id="mFull">NT$0</b></div>
@@ -438,6 +452,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     </dl>
     <p class="hint">薪水用目前的月薪從到職日（或 1 月）算到現在，調過薪的話之前的月份會有落差；加班和請假來自上面存的紀錄。特休依勞基法第 38 條，從到職日起按週年計算（一天 8 小時），年度結束沒休完的公司應折算工資。</p>
   </details>
+  </div>
 
   <details class="card" id="settingsBox">
     <summary><span>我的薪水與班別設定<span class="warn" id="bkWarn" hidden>　該備份了</span></span></summary>
