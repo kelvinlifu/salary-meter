@@ -79,6 +79,9 @@ body {
 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }   /* the app's name is on the home-screen icon; the meter comes first */
 .clock { font-family: var(--font-num); font-variant-numeric: tabular-nums; letter-spacing: .04em; margin-left: 8px; }
+/* Controls aren't text to copy: a long press or a quick second tap on a button, a fold line, a tick box's words or the big number
+   (each tap changes its style) doesn't paint it blue as a selection. Amounts, dates, the records and the fields stay selectable. */
+button, summary, .odo, .check { -webkit-user-select: none; user-select: none; }
 
 /* The meter */
 .meter {
