@@ -381,7 +381,7 @@ test("settings are grouped, each summary showing the current values", async () =
   const open_ = (id) => p.page.evaluate((i) => document.getElementById(i).open, id);
   assert.equal(await open_("setPay"), true);
   for (const id of ["setWork", "setIns", "setShift", "setBk"]) assert.equal(await open_(id), false);
-  assert.equal(await p.page.textContent("#sumPay"), "月薪 72,000 · 每月最後工作日發薪");
+  assert.equal(await p.page.textContent("#sumPay"), "月薪 72,000 · 每月最後一個工作日發薪");
   assert.equal(await p.page.textContent("#sumWork"), "上班日 週一、二、三、四、五");
   assert.equal(await p.page.textContent("#sumBk"), "上次匯出 2026-11-19");
   await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; });
@@ -572,7 +572,7 @@ test("今天是 says what tomorrow is", async () => {
   assert.equal(await rota.page.textContent("#tmrw"), "明天：夜輪 19:30–07:30");
   await rota.close();
   const fri = await open(cfgWith({ date: "2026-12-11" }), "2026-12-11T10:00:00");
-  assert.equal(await fri.page.textContent("#tmrw"), "明天休假");
+  assert.equal(await fri.page.textContent("#tmrw"), "明天放假");
   await fri.close();
   // tomorrow filled in ahead with 補登: what it will start as, its leave included
   const ahead = await open(cfgWith({ date: "2026-12-10" }), "2026-12-10T10:00:00", {

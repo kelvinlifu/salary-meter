@@ -364,7 +364,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     <details class="more" id="adjBox"><summary id="adjSum">調整今天</summary>
     <div class="form">
       <label>班別<select id="shiftSel"></select></label>
-      <label>實際下班時間（按「我下班了」會自動填）<span class="inline"><input type="time" id="punchTime"><button type="button" id="punchClear" aria-label="清除實際下班時間">取消</button></span></label>
+      <label>實際下班時間（按「我下班了」會自動填）<span class="inline"><input type="time" id="punchTime"><button type="button" id="punchClear" aria-label="清除實際下班時間">清除</button></span></label>
       <label class="full" id="dutyWrap" hidden>這班的值班津貼（NT$）<input type="number" id="dutyPay" min="0" step="100" inputmode="numeric"></label>
       <label id="leaveWrap">請假<select id="leaveKind"></select></label>
       <label id="leaveTimeWrap" hidden>請假時段<span class="inline"><input type="time" id="leaveFrom" aria-label="請假開始時間"><span class="dash" aria-hidden="true">–</span><input type="time" id="leaveTo" aria-label="請假結束時間"></span></label>
@@ -448,7 +448,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
         <label>到職日（剛到職才需要填）<input type="date" id="startDate"></label>
         <label>加班費和請假結算到每月幾號（0 = 月底）<input type="number" id="otCut" min="0" max="28" step="1" inputmode="numeric"></label>
         <label>發薪日是每月幾號（0 = 最後一個工作日）<input type="number" id="payDay" min="0" max="28" step="1" inputmode="numeric"></label>
-        <label>每月存款目標（NT$，0 = 不使用）<input type="number" id="saveGoal" min="0" step="1000" inputmode="numeric"></label>
+        <label>每月存錢目標（NT$，0 = 不使用）<input type="number" id="saveGoal" min="0" step="1000" inputmode="numeric"></label>
         <label>數字風格（點一下數字也能換）<select id="numStyle"></select></label>
         <label>加班計算單位（分鐘）<input type="number" id="otUnit" min="1" max="60" step="1" inputmode="numeric"></label>
         <p class="hint full">日薪 = 月薪 ÷ 當月上班日數（國定假日不算），只在上班日的上班時間內跳完；放假不跳，本月薪水也只在上班日累積。加班費一律用月薪 ÷ 240 計算，未滿一個單位的部分不計。<span id="cutHint"></span></p>
@@ -609,7 +609,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   // Fields where 0 is a valid answer
   numField("otCut", intIn(0, 28), "結算日要填 0–28 的整數", true);
   numField("payDay", intIn(0, 28), "發薪日要填 0–28 的整數", true);
-  numField("saveGoal", numIn(0, 1e7), "存款目標要填 0–10,000,000", true);
+  numField("saveGoal", numIn(0, 1e7), "存錢目標要填 0–10,000,000", true);
   numField("welfare", numIn(0, 5), "職工福利金要填 0–5（%）", true);
   numField("selfPension", numIn(0, 6), "勞退自提要填 0–6（%）", true);
   $("lunchPaid").checked = !!cfg.lunchPaid;
@@ -768,7 +768,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       var l = document.createElement("label"), sel = document.createElement("select");
       [-1].concat(cfg.shifts.map(function (s, j) { return j; })).forEach(function (j) {
         var o = document.createElement("option");
-        o.value = j; o.textContent = j < 0 ? "休假" : cfg.shifts[j].name;
+        o.value = j; o.textContent = j < 0 ? "放假" : cfg.shifts[j].name;
         sel.appendChild(o);
       });
       sel.value = v;
@@ -779,7 +779,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var name = function (plus) {
       var d = new Date(); d.setDate(d.getDate() + plus);
       var p = planned(dateKey(+d));
-      return p.type === "off" ? "休假" : cfg.shifts[p.shift].name;
+      return p.type === "off" ? "放假" : cfg.shifts[p.shift].name;
     };
     $("cycNote").textContent = cfg.cycle.days.length && cfg.cycle.start
       ? "照這個週期，今天是「" + name(0) + "」、明天「" + name(1) + "」、後天「" + name(2) + "」。每天自動帶入，上面勾的上班日就不再使用；臨時有變動，在「今天是」改當天就好。"
@@ -827,7 +827,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     setToday({ punch: p });
   });
   // A punch counts up to 24 hours after the shift starts, past the 4-hour cap: a time far past it is most likely AM / PM picked wrong
-  function lateOk(sh, p) { return p <= sh.cap || confirm("下班時間比表定晚超過 4 小時，確定嗎？"); }
+  function lateOk(sh, p) { return p <= sh.cap || confirm("下班時間 " + hm(p) + " 比表定晚超過 4 小時，可能是上午／下午選錯了。確定是這個時間嗎？"); }
   function fillLeaveSelect(sel) {
     sel.innerHTML = '<option value="">沒有請假</option>';
     Object.keys(LEAVES).forEach(function (k) {
@@ -1009,7 +1009,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     if (T === "normal") return "平日加班：過了表定下班時間就開始算，前 2 小時 <b>×1.34</b>（NT$" + fmt(hourly * 4 / 3) + "/時），第 3–4 小時 <b>×1.67</b>（NT$" + fmt(hourly * 5 / 3) + "/時）。" + u + hb + "提早按「我下班了」照領整天，要扣薪請在「調整今天」填請假。";
     if (T === "rest") return "休息日出勤：月薪照領，這天賺的全部是額外收入。前 2 小時 <b>×1.34</b>，第 3–8 小時 <b>×1.67</b>，第 9–12 小時 <b>×2.67</b>。" + u + hb;
     if (T === "holiday") return "國定假日或例假日出勤：8 小時內<b>加發一日工資</b>（月薪 ÷ 30 = NT$" + fmt(cfg.salary / 30) + "），跳表會在表定時間內平均累積，提早下班也算一整天；超過 8 小時再依 ×1.34、×1.67 計算。" + u + "例假日出勤還應給補假。";
-    if (T === "duty") return "值班不一定算工作時間，多半是領公司訂的<b>值班津貼</b>。上面填這一班的津貼，跳表會在表定時間內平均累積。如果值班其實是在做正常工作，請改選休息日或國定假日。";
+    if (T === "duty") return "值班不一定算工作時間，多半是領公司訂的<b>值班津貼</b>。上面填這一班的津貼，跳表會在表定時間內平均累積。如果值班其實是在做正常工作，請改選「休息日加班」或「國定假日／例假日出勤」。";
     var def = cfg.shifts[cfg.today.shift] || cfg.shifts[0];
     return "今天放假，跳表不跳。月薪平均分到這個月的 " + monthInfo(new Date()).wdAll + " 個上班日（國定假日不算），每個上班日在上班時段 " + def.start + "–" + def.end + " 內跳完<b>月薪 ÷ 上班日數</b>；「本月薪水」也只在上班日累積。好好休息。";
   }
@@ -1033,7 +1033,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       $("bkFile").value = "";
       if (!d || d.app !== "salary-meter") { toast("這不是薪水跳表機的備份檔"); return; }
       if (!validBackup(d)) { toast("這份備份檔內容不完整，沒有還原"); return; }
-      if (!confirm("要用這份備份蓋掉這台裝置目前的設定和 " + Object.keys(log).length + " 筆紀錄嗎？")) return;
+      if (!confirm("要用這份備份蓋掉這台裝置目前的設定和 " + Object.keys(log).length + " 筆紀錄嗎？蓋掉的就找不回來了。")) return;
       localStorage.setItem(KEY, JSON.stringify(d.cfg)); localStorage.setItem(LOGKEY, JSON.stringify(d.log));
       location.reload();
     };
@@ -1090,7 +1090,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   // One line of current values on each settings group's summary
   function renderSums(since) {
     var pd = Math.round(cfg.payDay || 0), n = cfg.cycle.days.length, x = insurance(new Date().getFullYear());
-    put("sumPay", "月薪 " + fmt(cfg.salary) + " · " + (pd ? "每月 " + pd + " 號發薪" : "每月最後工作日發薪"));
+    put("sumPay", "月薪 " + fmt(cfg.salary) + " · " + (pd ? "每月 " + pd + " 號發薪" : "每月最後一個工作日發薪"));
     put("sumWork", n && cfg.cycle.start ? "輪班週期 " + n + " 天一輪"
       : cfg.workDays.length ? "上班日 週" + cfg.workDays.slice().sort(function (a, b) { return ((a + 6) % 7) - ((b + 6) % 7); }).map(function (d) { return "日一二三四五六".charAt(d); }).join("、") : "沒有勾上班日");
     put("sumIns", "每月自付 NT$" + fmt(x.labor + x.health) + (cfg.ins.net ? " · 跳表顯示實領" : ""));
@@ -1135,7 +1135,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var T = cfg.today.type;
     var nd = parseDay(cfg.today.date); nd.setDate(nd.getDate() + 1);
     var np = dayStart(dateKey(+nd)), ns = cfg.shifts[np.shift] || cfg.shifts[0], nl = np.type === "normal" && LEAVES[np.leave.kind];
-    put("tmrw", np.type === "off" ? "明天休假" : "明天：" + ns.name + " " + ns.start + "–" + ns.end +
+    put("tmrw", np.type === "off" ? "明天放假" : "明天：" + ns.name + " " + ns.start + "–" + ns.end +
       ({ holiday: "（國定假日出勤）", rest: "（休息日加班）", duty: "（值班）" }[np.type] || (nl ? "，" + nl.label + " " + np.leave.from + "–" + np.leave.to : "")));
     put("clock", pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds()));
 
@@ -1502,9 +1502,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
         var parts = [];
         if (v.type !== "normal" || v.ot) parts.push("<b>" + TYPE_SHORT[v.type] + "</b>");
         if (v.leave && v.leave.kind && LEAVES[v.leave.kind]) parts.push("<b>" + LEAVES[v.leave.kind].label + "</b> " + leaveHoursOf(k, v));
-        info = parts.join("・");
-        if (v.punch && v.ot) info += "・" + hm(v.punch) + " 下班";
-        if (v.ot) info += "・加班計 " + hours(v.ot);
+        info = parts.join(" · ");
+        if (v.punch && v.ot) info += " · " + hm(v.punch) + " 下班";
+        if (v.ot) info += " · 加班計 " + hours(v.ot);
       }
       li.innerHTML = '<span class="d">' + (d.getMonth() + 1) + "/" + d.getDate() + "（" + WEEK[d.getDay()] + '）</span><span class="info">' + info +
         '</span><span class="amt">' +
