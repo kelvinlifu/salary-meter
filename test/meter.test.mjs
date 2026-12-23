@@ -988,6 +988,15 @@ test("the cards' fold marks are drawn ＋ / － line icons, and the month's bars
   await p.close();
 });
 
+test("buttons, fold lines, tick boxes and the big number aren't selected by a long press; amounts and records still are", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00", { "2026-12-01": { type: "normal", shift: 0, punch: 0, ot: 2, extra: 600 } });
+  const sel = (q) => p.page.$eval(q, (e) => getComputedStyle(e).userSelect);
+  for (const q of ["#earned", "#types button", "#logAdd", "#yearBox > summary", ".grp > summary", "label.check"]) assert.equal(await sel(q), "none", q);
+  for (const q of ["#split", "#mFull", "#mExtra", ".log .d", ".log .amt", "#pdDate"]) assert.notEqual(await sel(q), "none", q);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 // What runs past its card or off the page, or is squeezed to a sliver (under a character wide): read in the page, for the zoom test below.
 // A phone zoomed to 150 % / 200 % is the same page at 2/3 / 1/2 the width in CSS px (390 -> 260 / 195).
 const OVERFLOW = () => {
