@@ -314,13 +314,22 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 .log .amt { display: flex; flex-direction: column; align-items: flex-end; color: var(--ink); }
 /* Computer (1024 px and wider): two columns side by side - left the meter, 距離下班 and 今天是 (today), right 本月薪水,
    存錢目標, the records and 今年戰績 (the month); the settings run across both, their fields three to a row.
-   On a phone .col is display: contents, so its cards stay in .wrap's single column exactly as before. */
+   On a phone .col is display: contents, so its cards stay in .wrap's single column exactly as before.
+   The two columns end level: each column's last <section> card (今天是 on the left, 加班與請假紀錄 on the right)
+   takes up the shorter column's spare height, so the space shows inside a card instead of as a gap under it.
+   From 1440 px the text is a size larger (16 px body, rem sizes × 16/15) and the content up to 1200 px wide. */
 .col { display: contents; }
 @media (min-width: 1024px) {
-  .wrap { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 20px 24px; }
+  .wrap { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; gap: 20px 24px; }
   .col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  .col > section:last-of-type { flex-grow: 1; }
   #settingsBox { grid-column: 1 / -1; }
   #settingsBox .form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1440px) {
+  html { font-size: 17px; }
+  body { font-size: 16px; }
+  .wrap { max-width: 1200px; }
 }
 </style>
 

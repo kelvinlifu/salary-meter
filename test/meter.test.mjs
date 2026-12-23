@@ -764,12 +764,28 @@ test("on a computer the cards sit in two columns (today left, the month right), 
   assert.equal(b["#settingsBox"].x, b["#earned"].x);
   assert.ok(b["#settingsBox"].w >= b["#earned"].w * 2, JSON.stringify(b));
   assert.ok(b["#settingsBox"].w <= 1120);
+  const colEnds = () => p.page.evaluate(() => [...document.querySelectorAll(".col")].map((c) => Math.round(c.lastElementChild.getBoundingClientRect().bottom)));
+  let ends = await colEnds();
+  assert.equal(ends[0], ends[1], "both columns end level: " + ends);
+  await p.page.evaluate(() => { document.getElementById("yearBox").open = true; });   // the right column grows: the left still ends level with it
+  ends = await colEnds();
+  assert.equal(ends[0], ends[1], "both columns end level with 今年戰績 open: " + ends);
+  await p.page.evaluate(() => { document.getElementById("yearBox").open = false; });
+  assert.equal(await p.page.evaluate(() => getComputedStyle(document.body).fontSize), "15px");
+  await p.page.setViewportSize({ width: 1920, height: 1080 });
+  b = await boxes();
+  assert.equal(await p.page.evaluate(() => getComputedStyle(document.body).fontSize), "16px");   // a size larger on a wide screen
+  assert.ok(b["#settingsBox"].w > 1120 && b["#settingsBox"].w <= 1200, JSON.stringify(b));
+  ends = await colEnds();
+  assert.equal(ends[0], ends[1], "both columns end level at 1920: " + ends);
   await p.page.setViewportSize({ width: 390, height: 844 });
   b = await boxes();
   const order = ["#earned", "#countdown", "#types", "#mFull", "#logList", "#yearBox", "#settingsBox"];
   for (const sel of order) { assert.equal(b[sel].x, b["#earned"].x, sel); assert.equal(b[sel].w, b["#earned"].w, sel); }
   assert.ok(b["#earned"].w >= 340, JSON.stringify(b));   // one column across the phone
   for (let i = 1; i < order.length; i++) assert.ok(b[order[i]].y > b[order[i - 1]].y, `${order[i]} under ${order[i - 1]}`);
+  assert.equal(await p.page.evaluate(() => getComputedStyle(document.body).fontSize), "15px");   // the phone's text size is unchanged
+  assert.equal(await p.page.evaluate(() => getComputedStyle(document.querySelector("#types").closest(".card")).flexGrow), "0");   // no stretched cards on a phone
   assert.deepEqual(p.errors, []);
   await p.close();
 });
