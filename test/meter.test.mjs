@@ -51,8 +51,14 @@ async function open(cfg, time, seedLog) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript((c) => localStorage.setItem("salary-meter-v1", JSON.stringify(c)), cfg);
-  if (seedLog) await page.addInitScript((l) => localStorage.setItem("salary-meter-extra-log", JSON.stringify(l)), seedLog);
+  // Seeded once per tab (sessionStorage survives a reload): a reload - the storage event of a save in another tab - must not put the seed back
+  // and so set off a storage event of its own in the other tab
+  await page.addInitScript(({ c, l }) => {
+    if (sessionStorage.getItem("seeded")) return;
+    sessionStorage.setItem("seeded", "1");
+    localStorage.setItem("salary-meter-v1", JSON.stringify(c));
+    if (l) localStorage.setItem("salary-meter-extra-log", JSON.stringify(l));
+  }, { c: cfg, l: seedLog || null });
   await page.clock.install({ time: at(time) });
   await page.goto(base);
   await page.clock.runFor(1000);
