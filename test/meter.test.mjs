@@ -958,3 +958,21 @@ test("補登 for another day: the focus goes back to 補登一天, and the first
   assert.deepEqual(p.errors, []);
   await p.close();
 });
+
+test("the cards' fold marks are drawn ＋ / － line icons, and the month's bars grow from 0 (not with reduced motion)", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  const mark = (sel) => p.page.$eval(sel, (e) => { const s = getComputedStyle(e, "::after"); return { content: s.content, mask: s.maskImage || s.webkitMaskImage, w: s.width }; });
+  const closed = await mark("#yearBox > summary");
+  assert.equal(closed.content, '""');   // no ＋ character from the font
+  assert.match(closed.mask, /M12 5v14M5 12h14/);
+  assert.equal(closed.w, "18px");
+  await p.page.click("#yearBox > summary");
+  assert.match((await mark("#yearBox > summary")).mask, /M5 12h14/);
+  assert.doesNotMatch((await mark("#yearBox > summary")).mask, /M12 5v14/);
+  assert.match((await mark(".grp > summary")).mask, /svg/);
+  assert.equal(await p.page.$eval("#mOtBar", (e) => getComputedStyle(e).animationName), "bar-fill");
+  await p.page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await p.page.$eval("#mOtBar", (e) => getComputedStyle(e).animationName), "none");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
