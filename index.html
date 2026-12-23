@@ -43,7 +43,9 @@ img { max-width: 100%; }
   --ot: #c94a30;         /* overtime (dark enough for small text on white, 4.5:1) */
   --font-display: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
   --font-body: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
-  --font-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  /* Chinese inside the number font (上午 in a time field, （二） in the records, 放假, 小時) takes a Chinese UI font, not the
+     generic monospace's (細明體 on Windows); Consolas keeps Windows' digits monospaced until IBM Plex Mono has loaded */
+  --font-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", monospace;
   --font-odo: "Oswald", "Arial Narrow", "Roboto Condensed", sans-serif;
   --led: #ff4a3d; --led-glow: rgba(255, 74, 61, .65); --flap: #2b3a49; --flap-low: #1a2633; --flap-gold-low: #e3b448;
   --drum: #1d2c3b; --drum-hi: #2a3e52; --drum-edge: #05090d; --drum-ink: #f3efe4; --cents-edge: #a87a1c;

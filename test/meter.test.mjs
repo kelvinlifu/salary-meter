@@ -790,6 +790,20 @@ test("on a computer the cards sit in two columns (today left, the month right), 
   await p.close();
 });
 
+test("Chinese inside the number font uses a Chinese UI font before the generic monospace (細明體 on Windows)", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  const fams = await p.page.$$eval("#countdown, #mOt, #punchTime, #insLabor", (els) => els.map((e) => getComputedStyle(e).fontFamily));
+  assert.equal(fams.length, 4);
+  for (const f of fams) {
+    const i = (name) => f.indexOf(name);
+    assert.ok(i("IBM Plex Mono") >= 0 && i("IBM Plex Mono") <= 1, f);   // digits still in the number font first
+    assert.ok(i("Microsoft JhengHei") > 0 && i("PingFang TC") > 0, f);
+    assert.ok(f.lastIndexOf("monospace") > i("Microsoft JhengHei"), "the generic monospace comes after the Chinese fonts: " + f);
+  }
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("a #shifts= link sets the shifts' names and hours, keeps their breaks, and 復原 puts them back", async () => {
   const context = await browser.newContext({ serviceWorkers: "block", timezoneId: "Asia/Taipei" });
   const page = await context.newPage();
