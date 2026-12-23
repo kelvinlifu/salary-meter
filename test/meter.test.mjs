@@ -755,3 +755,40 @@ test("a #shifts= link in the wrong shape changes nothing", async () => {
   assert.match(await page.textContent("#toast"), /格式不對/);
   await context.close();
 });
+
+test("a settings number the page can't use goes back to the saved one when leaving the field, with a toast", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }, { payDay: 0 }), "2026-12-02T10:00:00");
+  const saved = () => p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")));
+  await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; });
+  await p.page.fill("#payDay", "10.5"); // a day of the month must be whole
+  await p.page.focus("#salary");       // leaving the field
+  assert.equal((await saved()).payDay, 0);
+  assert.equal(await p.page.inputValue("#payDay"), "0");
+  assert.match(await p.page.textContent("#toast"), /發薪日要填 0–28 的整數/);
+  await p.page.fill("#salary", "");
+  await p.page.focus("#otCut");
+  assert.equal((await saved()).salary, SALARY);
+  assert.equal(await p.page.inputValue("#salary"), String(SALARY));
+  await p.page.fill("#otUnit", "0.01"); // would toast every 0.6 seconds of overtime
+  await p.page.focus("#salary");
+  assert.notEqual((await saved()).otUnit, 0.01);
+  assert.equal(await p.page.inputValue("#otUnit"), "30");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test("a negative 值班津貼 typed into 補登 for today counts as 0, so the meter never runs backwards", async () => {
+  const p = await open(cfgWith({ date: "2026-12-11" }), "2026-12-11T10:00:00");
+  await p.page.click("#logAdd");
+  await p.page.fill("#lfDate", "2026-12-11");
+  await p.page.selectOption("#lfType", "duty");
+  await p.page.fill("#lfDuty", "-1500");
+  await p.page.click("#logForm button[type=submit]");
+  await p.page.clock.runFor(500);
+  const today = await p.page.evaluate(() => JSON.parse(localStorage.getItem("salary-meter-v1")).today);
+  assert.equal(today.type, "duty");
+  assert.equal(today.dutyPay, 0);
+  assert.doesNotMatch(await p.page.getAttribute("#earned", "aria-label"), /-/);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});

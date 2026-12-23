@@ -321,7 +321,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       <span class="meter-label">今日已入帳<span class="clock" id="clock">--:--:--</span></span>
       <span class="chip" id="status" data-s="before">上班前</span>
     </div>
-    <div class="amount"><span class="cur">NT$</span><span class="odo" id="earned" role="img" aria-label="NT$0.00"></span></div>
+    <div class="amount"><span class="cur">NT$</span><span class="odo" id="earned" role="button" aria-label="NT$0.00"></span></div>
     <p class="split" id="split"></p>
     <p class="pending" id="pending" hidden></p>
     <div class="rates">
@@ -363,10 +363,10 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     <details class="more" id="adjBox"><summary id="adjSum">調整今天</summary>
     <div class="form">
       <label>班別<select id="shiftSel"></select></label>
-      <label>實際下班時間（按「我下班了」會自動填）<span class="inline"><input type="time" id="punchTime"><button type="button" id="punchClear">取消</button></span></label>
+      <label>實際下班時間（按「我下班了」會自動填）<span class="inline"><input type="time" id="punchTime"><button type="button" id="punchClear" aria-label="清除實際下班時間">取消</button></span></label>
       <label class="full" id="dutyWrap" hidden>這班的值班津貼（NT$）<input type="number" id="dutyPay" min="0" step="100" inputmode="numeric"></label>
       <label id="leaveWrap">請假<select id="leaveKind"></select></label>
-      <label id="leaveTimeWrap" hidden>請假時段<span class="inline"><input type="time" id="leaveFrom"><span class="dash">–</span><input type="time" id="leaveTo"></span></label>
+      <label id="leaveTimeWrap" hidden>請假時段<span class="inline"><input type="time" id="leaveFrom" aria-label="請假開始時間"><span class="dash" aria-hidden="true">–</span><input type="time" id="leaveTo" aria-label="請假結束時間"></span></label>
       <p class="hint full" id="leaveNote" hidden></p>
     </div>
     </details>
@@ -417,7 +417,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
         <label>實際下班時間<input type="time" id="lfPunch" required></label>
         <label class="full" id="lfDutyWrap" hidden>值班津貼（NT$）<input type="number" id="lfDuty" min="0" step="100" inputmode="numeric"></label>
         <label id="lfLeaveWrap">請假<select id="lfLeave"></select></label>
-        <label id="lfLeaveTimeWrap" hidden>請假時段<span class="inline"><input type="time" id="lfLeaveFrom"><span class="dash">–</span><input type="time" id="lfLeaveTo"></span></label>
+        <label id="lfLeaveTimeWrap" hidden>請假時段<span class="inline"><input type="time" id="lfLeaveFrom" aria-label="請假開始時間"><span class="dash" aria-hidden="true">–</span><input type="time" id="lfLeaveTo" aria-label="請假結束時間"></span></label>
       </div>
       <p class="rule" id="lfPreview"></p>
       <div class="lf-btns"><button type="submit" class="punch-btn">儲存</button><button type="button" class="ghost-btn" id="lfCancel">取消</button><button type="button" class="ghost-btn danger" id="lfDelete" hidden>刪除這筆</button></div>
@@ -586,23 +586,31 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   $("startDate").value = cfg.startDate || "";
   $("startDate").addEventListener("change", function () { cfg.startDate = $("startDate").value; save(); refresh(); });
   function startMs() { return cfg.startDate ? +parseDay(cfg.startDate) : 0; }
-  ["salary", "otUnit"].forEach(function (f) {
-    $(f).value = cfg[f];
-    $(f).addEventListener("input", function () {
-      var v = parseFloat($(f).value);
-      if (!(v > 0)) return;
-      cfg[f] = v; save(); refresh();
+  // A number the page can't use (empty, negative, out of range, a fraction where a day of the month is asked) is skipped while typing;
+  // on leaving the field the saved value goes back in with a toast saying what it takes, so the field never shows a number that isn't used
+  function numField(id, ok, need, log) {
+    $(id).value = cfg[id];
+    $(id).addEventListener("input", function () {
+      var v = parseFloat($(id).value);
+      if (!ok(v)) return;
+      cfg[id] = v; save(); if (log) renderLog(); refresh();
     });
-  });
+    $(id).addEventListener("change", function () {
+      if (ok(parseFloat($(id).value))) return;
+      $(id).value = cfg[id];
+      toast(need + "，先維持原本的 " + cfg[id]);
+    });
+  }
+  function intIn(a, b) { return function (v) { return v >= a && v <= b && v % 1 === 0; }; }
+  function numIn(a, b) { return function (v) { return v >= a && v <= b; }; }
+  numField("salary", function (v) { return v > 0; }, "月薪要填大於 0 的數字");
+  numField("otUnit", intIn(1, 60), "加班計算單位要填 1–60 的整數");
   // Fields where 0 is a valid answer
-  [["otCut", 0, 28], ["payDay", 0, 28], ["saveGoal", 0, 1e7], ["welfare", 0, 5], ["selfPension", 0, 6]].forEach(function (f) {
-    $(f[0]).value = cfg[f[0]];
-    $(f[0]).addEventListener("input", function () {
-      var v = parseFloat($(f[0]).value);
-      if (!(v >= f[1] && v <= f[2])) return;
-      cfg[f[0]] = v; save(); renderLog(); refresh();
-    });
-  });
+  numField("otCut", intIn(0, 28), "結算日要填 0–28 的整數", true);
+  numField("payDay", intIn(0, 28), "發薪日要填 0–28 的整數", true);
+  numField("saveGoal", numIn(0, 1e7), "存款目標要填 0–10,000,000", true);
+  numField("welfare", numIn(0, 5), "職工福利金要填 0–5（%）", true);
+  numField("selfPension", numIn(0, 6), "勞退自提要填 0–6（%）", true);
   $("lunchPaid").checked = !!cfg.lunchPaid;
   $("lunchPaid").addEventListener("change", function () { cfg.lunchPaid = $("lunchPaid").checked; save(); refresh(); });
   "日一二三四五六".split("").forEach(function (name, d) {
@@ -795,6 +803,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var v = parseFloat($("dutyPay").value);
     if (v >= 0) setToday({ dutyPay: v });
   });
+  $("dutyPay").addEventListener("change", function () { if (!(parseFloat($("dutyPay").value) >= 0)) $("dutyPay").value = cfg.today.dutyPay; });
 
   // Punch-out: the button records now; the time field lets you correct it afterwards
   var armedUntil = 0;
@@ -1492,7 +1501,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       }
       li.innerHTML = '<span class="d">' + (d.getMonth() + 1) + "/" + d.getDate() + "（" + WEEK[d.getDay()] + '）</span><span class="info">' + info +
         '</span><span class="amt">' +
-        (recExtra(v) ? '<span class="o">+NT$' + fmt(recExtra(v)) + "</span>" : "") + (recDeduct(v) ? "<span>−NT$" + fmt(recDeduct(v)) + "</span>" : "") + '</span><button type="button" class="linkbtn">修改</button>';
+        (recExtra(v) ? '<span class="o">+NT$' + fmt(recExtra(v)) + "</span>" : "") + (recDeduct(v) ? "<span>−NT$" + fmt(recDeduct(v)) + "</span>" : "") + '</span><button type="button" class="linkbtn" aria-label="修改 ' + (d.getMonth() + 1) + "/" + d.getDate() + ' 的紀錄">修改</button>';
       li.querySelector("button").addEventListener("click", function () { openForm(k); });
       list.appendChild(li);
     });
@@ -1504,7 +1513,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var k = $("lfDate").value;
     if (!k || !$("lfPunch").value) return null;
     var day = parseDay(k);
-    var td = { type: $("lfType").value, shift: +$("lfShift").value, punch: 0, dutyPay: parseFloat($("lfDuty").value) || 0, otConfirmed: false,
+    var td = { type: $("lfType").value, shift: +$("lfShift").value, punch: 0, dutyPay: Math.max(0, parseFloat($("lfDuty").value) || 0), otConfirmed: false,
       leave: $("lfLeave").value ? { kind: $("lfLeave").value, from: $("lfLeaveFrom").value, to: $("lfLeaveTo").value } : { kind: "", from: "", to: "" } };
     var p = at(shiftFor(day, td).s, $("lfPunch").value), s0 = shiftFor(day, td).s;
     if (p <= s0) p += 864e5;
