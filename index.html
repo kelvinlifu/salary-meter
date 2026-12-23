@@ -1131,7 +1131,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       // the insurance table on 1/1, 上次匯出備份 N 天前, the rotation's 今天／明天; refresh() then runs this tick again on the new day
       save(); renderToday(); renderCycle(); refresh(); return;
     }
-    if (dateKey(t).slice(0, 7) !== logYm) renderLog(); // a new month: drop last month's records from the list
+    if (key.slice(0, 7) !== logYm) renderLog(); // a new month (the shift's, like the month card): drop last month's records from the list
     var T = cfg.today.type;
     var nd = parseDay(cfg.today.date); nd.setDate(nd.getDate() + 1);
     var np = dayStart(dateKey(+nd)), ns = cfg.shifts[np.shift] || cfg.shifts[0], nl = np.type === "normal" && LEAVES[np.leave.kind];
@@ -1476,7 +1476,8 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   }
   var logYm = "";
   function renderLog() {
-    var ym = dateKey(Date.now()).slice(0, 7), list = $("logList"), cf = otCycle(new Date()).from;
+    // The month of the shift on the meter (整班看上班日), not the clock's: past midnight on a night shift from the month's last day, its record stays in the list
+    var dk = todayKey(), ym = dk.slice(0, 7), list = $("logList"), cf = otCycle(parseDay(dk)).from;
     logYm = ym;
     var since = cf < ym + "-01" ? cf : ym + "-01";
     // Earlier months that have records can be picked from the month list

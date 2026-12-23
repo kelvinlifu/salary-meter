@@ -143,6 +143,21 @@ test("a night shift from the month's last day keeps the month card on that month
   await p.close();
 });
 
+test("past midnight on a night shift from the month's last day, the record list stays on that month", async () => {
+  // 結算到月底 (otCut 0): the list shows the month's records. At 02:00 on 1/1 the 12/31 夜輪 is still on the meter (整班看上班日), so
+  // December's records stay; the list used to follow the clock and jump to 「1/1 以來還沒有」 for the rest of the shift
+  const rec = { type: "normal", shift: 0, punch: 0, leave: { kind: "personal", from: "09:00", to: "18:00" }, ot: 0, extra: 0, deduct: 2400 };
+  const p = await open(cfgWith({ date: "2026-12-31", shift: 2 }, { otCut: 0 }), "2027-01-01T02:00:00", { "2026-12-15": rec });
+  assert.equal((await p.read()).status, "跳表中");
+  assert.match(await p.page.textContent("#logList"), /12\/15/);
+  // Once that shift is over (4 hours past its end, not punched), the list moves on to January like the month card
+  await p.page.clock.setSystemTime(at("2027-01-01T12:00:00"));
+  await p.page.clock.runFor(1000);
+  assert.match(await p.page.textContent("#logList"), /1\/1 以來還沒有加班或請假紀錄/);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("a day off says so; a day before the start date earns nothing", async () => {
   const off = await open(cfgWith({ date: "2026-11-22", type: "off" }), "2026-11-22T11:00:00");
   assert.equal((await off.read()).status, "放假中");
