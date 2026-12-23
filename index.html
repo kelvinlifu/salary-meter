@@ -280,6 +280,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 #punchUndo { padding: 10px 2px; }
 #tmrw { margin-top: 8px; }
 .linkbtn { font: inherit; font-size: .85rem; background: none; border: none; color: var(--bill); cursor: pointer; padding: 10px 4px; min-height: 44px; text-decoration: underline; }
+/* 補登一天's ＋ is a drawn line icon (stroke 2 of 24, like the fold marks), not the font's full-width ＋; the underline stays under the words */
+.linkbtn.add { display: inline-flex; align-items: center; gap: 4px; }
+.linkbtn.add svg { width: 16px; height: 16px; flex: none; }
 .pending { font-size: .85rem; color: var(--meter-dim); margin: -6px 0 0; font-variant-numeric: tabular-nums; }
 .pending b { font-family: var(--font-num); font-weight: 500; color: var(--ot); }
 /* Still-working prompt */
@@ -449,7 +452,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   </section>
 
   <section class="card">
-    <div class="log-head"><h2>加班與請假紀錄</h2><button type="button" class="linkbtn" id="logAdd">＋ 補登一天</button></div>
+    <div class="log-head"><h2>加班與請假紀錄</h2><button type="button" class="linkbtn add" id="logAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>補登一天</button></div>
     <label class="logmonth" id="logMonthWrap" hidden>看哪個月<select id="logMonth"></select></label>
     <ul class="log" id="logList"></ul>
     <form class="logform" id="logForm" hidden>

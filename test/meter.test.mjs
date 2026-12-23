@@ -959,6 +959,17 @@ test("補登 for another day: the focus goes back to 補登一天, and the first
   await p.close();
 });
 
+test("補登一天's ＋ is a drawn line icon, not the font's character, and the button stays 44 px tall", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  const b = await p.page.$eval("#logAdd", (e) => ({ text: e.textContent, svg: !!e.querySelector("svg[aria-hidden='true'] path"), w: e.querySelector("svg").getBoundingClientRect().width, h: e.getBoundingClientRect().height }));
+  assert.equal(b.text, "補登一天");
+  assert.equal(b.svg, true);
+  assert.equal(b.w, 16);
+  assert.ok(b.h >= 44, "補登一天 " + b.h + " px");
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("the cards' fold marks are drawn ＋ / － line icons, and the month's bars grow from 0 (not with reduced motion)", async () => {
   const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
   const mark = (sel) => p.page.$eval(sel, (e) => { const s = getComputedStyle(e, "::after"); return { content: s.content, mask: s.maskImage || s.webkitMaskImage, w: s.width }; });
