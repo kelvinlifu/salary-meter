@@ -718,6 +718,18 @@ test("on a phone, the toggles, the day-type buttons and 復原 are at least 44 p
   await p.close();
 });
 
+test("on a phone, the settings' and 調整今天's fields are at least 44 px tall", async () => {
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  await p.page.setViewportSize({ width: 390, height: 844 });
+  await p.page.evaluate(() => { document.querySelectorAll("details").forEach((d) => { d.open = true; }); });
+  const sizes = await p.page.$$eval(".form input:not([type=checkbox]), .form select, .shift input",
+    (els) => els.filter((e) => e.offsetParent).map((e) => [e.id, e.getBoundingClientRect().height]));
+  assert.ok(sizes.length >= 20, `only ${sizes.length} fields`);
+  for (const [id, h] of sizes) assert.ok(h >= 44, `#${id} is ${h.toFixed(1)} px tall`);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("a #shifts= link sets the shifts' names and hours, keeps their breaks, and 復原 puts them back", async () => {
   const context = await browser.newContext({ serviceWorkers: "block", timezoneId: "Asia/Taipei" });
   const page = await context.newPage();
