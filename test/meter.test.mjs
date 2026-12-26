@@ -167,6 +167,26 @@ test("a day off says so; a day before the start date earns nothing", async () =>
   await before.close();
 });
 
+test("a day off: the meter shows the month so far and the next payday, no row of zeros, no countdown or full bar", async () => {
+  const p = await open(cfgWith({ date: "2026-11-22", type: "off" }), "2026-11-22T11:00:00");
+  await p.page.clock.runFor(4000);
+  const seen = (sel) => p.page.locator(sel).isVisible();
+  assert.equal(await p.page.textContent("#mtLabel"), "本月實領累積");
+  // the big number is 目前實領累積, the line under it the card's 預估整月實領
+  const big = +(await p.page.getAttribute("#earned", "aria-label")).match(/^NT\$([\d.]+)，/)[1];
+  assert.equal("NT$" + Math.round(big).toLocaleString("en-US"), await p.page.textContent("#mNet"));
+  assert.ok(big > 0);
+  assert.equal(await p.page.textContent("#offFull"), await p.page.textContent("#mFull"));
+  assert.equal(await p.page.textContent("#offPay"), "11/30・8 天後");
+  assert.deepEqual([await seen("#rates"), await seen("#offRates"), await seen("#cdCard")], [false, true, false]);
+  await p.page.locator("#types button", { hasText: "平日上班" }).click();
+  await p.page.clock.runFor(4000);
+  assert.equal(await p.page.textContent("#mtLabel"), "今日已入帳");
+  assert.deepEqual([await seen("#rates"), await seen("#offRates"), await seen("#countdown"), await seen("#bar")], [true, false, true, true]);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test("no start date and no workday ticked: the page still runs", async () => {
   // share 0 used to read the start date for its note, and with none the start-up refresh() threw before setInterval(tick)
   const p = await open(cfgWith({ date: "2026-12-18", type: "off" }, { startDate: "", workDays: [] }), "2026-12-18T10:00:00");
@@ -377,6 +397,10 @@ test("復原 after 我下班了 puts the overtime back on the meter", async () =
   assert.match((await p.read()).split, /加班費 600/);
   assert.deepEqual(p.errors, []);
   await p.close();
+  const none = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  await none.page.setViewportSize({ width: 1280, height: 800 });
+  assert.equal(await none.page.evaluate(() => getComputedStyle(document.querySelector("#logList").closest(".card")).flexGrow), "0");   // no records: a short card
+  await none.close();
 });
 
 test("復原 after tapping 放假 puts the workday back; the button goes after 5 seconds", async () => {
@@ -752,7 +776,8 @@ test("on a phone, the settings' and 調整今天's fields are at least 44 px tal
 });
 
 test("on a computer the cards sit in two columns (today left, the month right), on a phone in one; the settings run across", async () => {
-  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00");
+  // with a record: the records card takes the shorter column's spare room (without one it stays short, below)
+  const p = await open(cfgWith({ date: "2026-12-02" }), "2026-12-02T10:00:00", { "2026-12-01": 800 });
   const boxes = () => p.page.evaluate(() => Object.fromEntries(["#earned", "#countdown", "#types", "#mFull", "#logList", "#yearBox", "#settingsBox"]
     .map((sel) => { const card = document.querySelector(sel).closest(".meter, .card"); const r = card.getBoundingClientRect(); return [sel, { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width) }]; })));
   await p.page.setViewportSize({ width: 1280, height: 800 });

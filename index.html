@@ -363,6 +363,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   .wrap { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; gap: 20px 24px; }
   .col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
   .col > section:last-of-type { flex-grow: 1; }
+  .col > section.none:last-of-type { flex-grow: 0; }   /* no records yet: a short card, not half a screen of empty white */
   #settingsBox { grid-column: 1 / -1; }
   #settingsBox .form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -380,29 +381,33 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   <div class="col">
   <section class="meter" aria-live="off">
     <div class="meter-top">
-      <span class="meter-label">今日已入帳<span class="clock" id="clock">--:--:--</span></span>
+      <span class="meter-label"><span id="mtLabel">今日已入帳</span><span class="clock" id="clock">--:--:--</span></span>
       <span class="chip" id="status" data-s="before">上班前</span>
     </div>
     <div class="amount"><span class="cur">NT$</span><span class="odo" id="earned" role="button" aria-label="NT$0.00"></span></div>
     <p class="split" id="split"></p>
     <p class="pending" id="pending" hidden></p>
-    <div class="rates">
+    <div class="rates" id="rates">
       <div><span>現在每分鐘</span><b id="perMin">0</b></div>
       <div><span>現在時薪</span><b id="perHour">0</b></div>
       <div><span id="perDayLabel">日薪</span><b id="perDay">0</b></div>
       <div><span>加班基準時薪</span><b id="otBase">0</b></div>
     </div>
+    <div class="rates" id="offRates" hidden>
+      <div><span>預估整月實領</span><b id="offFull">0</b></div>
+      <div><span>下次發薪</span><b id="offPay">--</b></div>
+    </div>
   </section>
 
   <div class="a2hs" id="a2hs" hidden><span>加到主畫面，資料比較不會被瀏覽器清掉</span><button type="button" class="linkbtn" id="a2hsOk">知道了</button></div>
 
-  <section class="card">
-    <div class="countdown">
+  <section class="card" id="cdCard">
+    <div class="countdown" id="cdRow">
       <div><h2 id="cdLabel">距離下班</h2><div class="big" id="countdown">--:--:--</div></div>
       <div class="pct" id="pct"></div>
     </div>
     <div class="bar" id="bar"><div class="otzone" id="otzone" hidden></div><div class="fill" id="fill"></div><div class="fillOt" id="fillOt"></div></div>
-    <div class="bar-legend"><span id="lStart">09:00</span><span id="lEnd">18:00</span></div>
+    <div class="bar-legend" id="barLegend"><span id="lStart">09:00</span><span id="lEnd">18:00</span></div>
     <div class="punch">
       <button type="button" class="punch-btn" id="punchBtn">我下班了</button>
       <span><span class="punch-info" id="punchInfo"></span> <button type="button" class="linkbtn" id="punchUndo" hidden>取消打卡</button></span>
@@ -1205,7 +1210,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 
     var r = earnedAt(sh, t), total = r.base + r.extra;
     lastSh = sh;
-    if (total !== lastActual) wake();
+    if ((offNet === null ? total : offNet) !== lastActual) wake();
 
     var a = earnedAt(sh, t, true), b = earnedAt(sh, t + 1000, true);
     var rate = (b.base + b.extra) - (a.base + a.extra);
@@ -1225,6 +1230,13 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     else if (t >= sh.e) { state = "ot"; label = T === "duty" ? "值班中" : "加班中"; }
     else { state = "work"; label = T === "duty" ? "值班中" : (T === "normal" ? "跳表中" : "假日出勤"); }
     $("status").dataset.s = state; put("status", label);
+
+    // A day off: the meter shows the month so far instead of a row of zeros, and 距離下班's countdown and full bar go (the card stays for 要補登嗎？)
+    var off = T === "off" && !notYet;
+    put("mtLabel", off ? "本月實領累積" : "今日已入帳");
+    $("rates").hidden = off; $("offRates").hidden = !off;
+    $("cdRow").hidden = $("bar").hidden = $("barLegend").hidden = off;
+    $("cdCard").hidden = off && $("missRow").hidden;
 
     // Breakdown and the next overtime unit
     var extraName = { normal: "加班費", rest: "休息日加班費", holiday: "假日加發工資", duty: "值班津貼" }[T];
@@ -1335,7 +1347,8 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var full = mi.pay + m.extra - m.deduct - mi.labor - mi.health - mi.welfare - mi.self;
     put("mNet", "NT$" + fmt(net));
     put("mSum", "明細：目前實領累積 NT$" + fmt(net));
-    put("mFull", "NT$" + fmt(full));
+    put("mFull", "NT$" + fmt(full)); put("offFull", "NT$" + fmt(full));
+    offNet = off ? Math.max(0, net) : null;
     put("mOt", +(m.ot / H).toFixed(1) + " / 46 小時");
     $("mOt").classList.toggle("o", m.ot > 46 * H);
     $("mOtBar").style.width = (Math.min(1, m.ot / (46 * H)) * 100) + "%";
@@ -1389,6 +1402,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     $('payday').classList.toggle('today', pdToday);
     put("pdLabel", pdToday ? '今天發薪日！' : '下次發薪（' + (cfg.payDay ? '每月 ' + cfg.payDay + ' 號，遇假日提前' : '每月最後一個工作日') + '）');
     put("pdDate", (pd.getMonth() + 1) + '/' + pd.getDate() + '（' + '日一二三四五六'[pd.getDay()] + '）' + (pdToday ? '' : ' · 還有 ' + left + ' 天'));
+    put("offPay", pdToday ? "今天" : (pd.getMonth() + 1) + "/" + pd.getDate() + "・" + left + " 天後");
     put("mNote", lead + "公司每月另外幫你提撥勞退 NT$" + fmt(pension) + " 到個人帳戶，不從薪水扣，這個月目前累積 NT$" + fmt(pension * frac) + "。以上還沒扣所得稅。");
 
   }
@@ -1554,6 +1568,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     sel.value = pick; $("logMonthWrap").hidden = !Object.keys(months).length;
     var keys = Object.keys(log).filter(function (k) { return pick ? k.slice(0, 7) === pick : k >= since; }).sort().reverse();
     list.innerHTML = "";
+    list.parentNode.classList.toggle("none", !keys.length);
     if (!keys.length) { list.innerHTML = '<li class="empty">' + md(since) + " 以來還沒有加班或請假紀錄。</li>"; return; }
     if (pick) {
       var ex = 0, de = 0;
@@ -1772,6 +1787,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 
   /* ---------- Odometer ---------- */
   var odo = $("earned"), cells = [], shown = 0, drawn = null, lastSh = null, lastFrame = 0, lastActual = null, running = false, lastMove = 0;
+  var offNet = null;   // a day off: the month's take-home so far, shown on the big number; null on any other day
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var STRIP = "01234567890".split("").map(function (d) { return "<span>" + d + "</span>"; }).join("");
   function buildOdo(intDigits) {
@@ -1804,7 +1820,8 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     if (!lastFrame) lastMove = ts;                    // just woken: give it a second
     lastFrame = ts;
     var actual = 0;
-    if (lastSh) { var r = earnedAt(lastSh, Date.now()); actual = r.base + r.extra; }
+    if (offNet !== null) actual = offNet;
+    else if (lastSh) { var r = earnedAt(lastSh, Date.now()); actual = r.base + r.extra; }
     var still = actual === lastActual; lastActual = actual;
     if (still) actual = Math.round(actual * 100) / 100;   // stopped (lunch, after work): settle the cent drum on a whole digit, not between two
     var gap = actual - shown;
