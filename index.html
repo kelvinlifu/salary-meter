@@ -461,6 +461,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
       <div><dt>勞保＋健保自付</dt><dd id="mIns">−NT$0</dd></div>
       <div id="mWelfareRow"><dt>職工福利金</dt><dd id="mWelfare">−NT$0</dd></div>
       <div id="mSelfRow"><dt>勞退自提</dt><dd id="mSelf">−NT$0</dd></div>
+      <div id="mFixedRow"><dt>每月固定扣款</dt><dd id="mFixed">−NT$0</dd></div>
       <div class="total"><dt>目前實領累積</dt><dd id="mNet">NT$0</dd></div>
     </dl>
     <p class="hint" id="mNote"></p>
@@ -549,6 +550,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
         <label>&nbsp;<span class="hint">投保金額留空就依月薪自動對照分級表</span></label>
         <label>職工福利金（月薪 %）<input type="number" id="welfare" min="0" max="5" step="0.1" inputmode="decimal"></label>
         <label>勞退自提（0–6%）<input type="number" id="selfPension" min="0" max="6" step="0.1" inputmode="decimal"></label>
+        <label class="full">每月固定扣款（NT$，例如公司餐費，0 = 沒有）<input type="number" id="fixedDeduct" min="0" step="1" inputmode="numeric"></label>
         <label class="check full"><input type="checkbox" id="insNet"> 跳表直接顯示扣掉勞健保後的實領</label>
         <p class="rule full" id="insSummary"></p>
       </div>
@@ -573,7 +575,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
 <script>
 (function () {
   var DEFAULTS = {
-    salary: 42000, days: 22, otUnit: 30, lunchPaid: false, otCut: 20, payDay: 0, saveGoal: 0, welfare: 0.5, selfPension: 0,
+    salary: 42000, days: 22, otUnit: 30, lunchPaid: false, otCut: 20, payDay: 0, saveGoal: 0, welfare: 0.5, selfPension: 0, fixedDeduct: 0,
     workDays: [1, 2, 3, 4, 5],                    // getDay() of the workdays; the rest start as 放假
     shifts: [
       { name: "日班",   start: "09:00", end: "18:00", bs: "12:00", be: "13:00" },
@@ -606,10 +608,13 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     55400, 57800, 60800, 63800, 66800, 69800, 72800, 76500, 80200, 83900, 87600, 92100, 96600, 101100, 105600, 110100,
     115500, 120900, 126300, 131700, 137100, 142500, 147900, 150000, 156400, 162800, 169200, 175600, 182000, 189500,
     197000, 204500, 212000, 219500, 228200, 236900, 245600, 254300, 263000, 273000, 283000, 293000, 303000, 313000];
+  var LABOR_2027 = [30900, 31800, 33300, 34800, 36300, 38200, 40100, 42000, 43900, 45800];
+  // rate: 普通事故＋就業保險 1%. job: 就業保險's own table, when it has one (without it, the same grade as 勞保)
   var INS_YEARS = {
     2026: { roc: 115, rate: 0.125, labor: [29500, 30300, 31800, 33300, 34800, 36300, 38200, 40100, 42000, 43900, 45800], health: HEALTH_2026 },
-    // 勞保表 115/11/17 勞動部令發布；健保表還沒公告，先照最低工資 30,900 換掉最低兩級
-    2027: { roc: 116, rate: 0.13, labor: [30900, 31800, 33300, 34800, 36300, 38200, 40100, 42000, 43900, 45800], health: [30900].concat(HEALTH_2026.slice(2)) }
+    // 勞保表 115/11/17 勞動部令發布；就業保險從 116/1/1 起有自己的分級表，最高 50,600（勞動部 115/12/30 勞動保1字第1150102990號令）；
+    // 健保表是最低一級改成最低工資 30,900（衛福部 115/12/28 宣布）
+    2027: { roc: 116, rate: 0.13, labor: LABOR_2027, job: LABOR_2027.concat(48200, 50600), health: [30900].concat(HEALTH_2026.slice(2)) }
   };
   function insYear(y) { return INS_YEARS[Math.min(2027, Math.max(2026, y))]; }
   var KEY = "salary-meter-v1", LOGKEY = "salary-meter-extra-log";
@@ -682,6 +687,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   numField("saveGoal", numIn(0, 1e7), "存錢目標要填 0–10,000,000", true);
   numField("welfare", numIn(0, 5), "職工福利金要填 0–5（%）", true);
   numField("selfPension", numIn(0, 6), "勞退自提要填 0–6（%）", true);
+  numField("fixedDeduct", numIn(0, 1e5), "每月固定扣款要填 0–100,000", true);
   $("lunchPaid").checked = !!cfg.lunchPaid;
   $("lunchPaid").addEventListener("change", function () { cfg.lunchPaid = $("lunchPaid").checked; save(); refresh(); });
   "日一二三四五六".split("").forEach(function (name, d) {
@@ -707,12 +713,15 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
   function insurance(y) {
     var Y = insYear(y);
     var lg = cfg.ins.labor || grade(cfg.salary, Y.labor);
+    // A 勞保 grade typed in below the top one is what the company reports for both; at the top, 就業保險 may go higher
+    var jg = Y.job && lg >= Y.labor[Y.labor.length - 1] ? grade(cfg.salary, Y.job) : lg;
+    var own = function (amount, permille) { return Math.round(amount * permille / 5000); };   // the employee's 20 %, each insurance rounded on its own like 勞保局's tables
     var hg = cfg.ins.health || grade(cfg.salary, Y.health);
     var pg = Math.min(150000, grade(cfg.salary, Y.health));
     var persons = 1 + Math.min(3, cfg.ins.dependents || 0);
     return {
-      lg: lg, hg: hg, pg: pg, persons: persons, rate: Y.rate,
-      labor: Math.round(lg * Y.rate * 0.2),              // 普通事故＋就業保險 1%，自付 20%
+      lg: lg, jg: jg, hg: hg, pg: pg, persons: persons, rate: Y.rate,
+      labor: own(lg, Math.round(Y.rate * 1000) - 10) + own(jg, 10),   // 普通事故＋就業保險 1%，自付 20%
       health: Math.round(hg * 0.0517 * 0.3) * persons,   // 費率 5.17%，自付 30%，眷屬最多計 3 口
       pension: Math.round(pg * 0.06)                      // 雇主提撥 6%，不從薪水扣
     };
@@ -722,10 +731,12 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var y = new Date().getFullYear(), x = insurance(y), Y = insYear(y);
     $("insLabor").placeholder = "自動：" + fmt(grade(cfg.salary, Y.labor));
     $("insHealth").placeholder = "自動：" + fmt(grade(cfg.salary, Y.health));
-    $("insSummary").innerHTML = "每月自付：勞保 <b>NT$" + fmt(x.labor) + "</b>（" + fmt(x.lg) + " × " + +(x.rate * 100).toFixed(1) + "% × 20%）、健保 <b>NT$" + fmt(x.health) +
+    $("insSummary").innerHTML = "每月自付：勞保 <b>NT$" + fmt(x.labor) + "</b>（" +
+      (x.jg === x.lg ? fmt(x.lg) + " × " + +(x.rate * 100).toFixed(1) + "% × 20%" : fmt(x.lg) + " × " + +(x.rate * 100 - 1).toFixed(1) + "% × 20% ＋ 就業保險 " + fmt(x.jg) + " × 1% × 20%") + "）、健保 <b>NT$" + fmt(x.health) +
       "</b>（" + fmt(x.hg) + " × 5.17% × 30% × " + x.persons + " 人）。公司另外提撥勞退 <b>NT$" + fmt(x.pension) + "</b>（" + fmt(x.pg) +
       " × 6%），存進你的個人帳戶，不從薪水扣。" +
       (cfg.welfare > 0 ? "職工福利金 <b>NT$" + fmt(cfg.salary * cfg.welfare / 100) + "</b>（月薪 × " + cfg.welfare + "%）。" : "") +
+      (cfg.fixedDeduct > 0 ? "每月固定扣款 <b>NT$" + fmt(cfg.fixedDeduct) + "</b>。" : "") +
       (cfg.selfPension > 0 ? "勞退自提 <b>NT$" + fmt(x.pg * cfg.selfPension / 100) + "</b>（" + fmt(x.pg) + " × " + cfg.selfPension + "%），一樣存進個人帳戶，自提部分可以從當年度所得扣除。" : "") +
       "依 " + Y.roc + " 年分級表估算，實際以薪資單為準。";
   }
@@ -1335,7 +1346,7 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     // The month is the shift's start day's (整班看上班日): a night shift from the month's last day is still that month after midnight
     var mday = new Date(sh.s), mi = monthInfo(mday), m = monthSums(mday), cy = otCycle(mday);
     var done = workedDays(mi, t), frac = mi.days ? done / mi.days : 0;
-    var mBase = mi.pay * frac, mIns = (mi.labor + mi.health) * frac, mW = mi.welfare * frac, mS = mi.self * frac;
+    var mBase = mi.pay * frac, mIns = (mi.labor + mi.health) * frac, mW = mi.welfare * frac, mS = mi.self * frac, mF = mi.fixed * frac;
     put("mBase", "NT$" + fmt(mBase));
     put("mExtraLabel", "加班／值班（" + md(cy.from) + "–" + md(cy.to) + "）");
     put("mExtra", "+NT$" + fmt(m.extra));
@@ -1344,8 +1355,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     put("mIns", "−NT$" + fmt(mIns));
     $("mWelfareRow").hidden = !(mi.welfare > 0); put("mWelfare", "−NT$" + fmt(mW));
     $("mSelfRow").hidden = !(mi.self > 0); put("mSelf", "−NT$" + fmt(mS));
-    var net = mBase + m.extra - m.deduct - mIns - mW - mS;
-    var full = mi.pay + m.extra - m.deduct - mi.labor - mi.health - mi.welfare - mi.self;
+    $("mFixedRow").hidden = !(mi.fixed > 0); put("mFixed", "−NT$" + fmt(mF));
+    var net = mBase + m.extra - m.deduct - mIns - mW - mS - mF;
+    var full = mi.pay + m.extra - m.deduct - mi.labor - mi.health - mi.welfare - mi.self - mi.fixed;
     put("mNet", "NT$" + fmt(net));
     put("mSum", "明細：目前實領累積 NT$" + fmt(net));
     put("mFull", "NT$" + fmt(full)); put("offFull", "NT$" + fmt(full));
@@ -1479,9 +1491,9 @@ summary:focus-visible, input:focus-visible, select:focus-visible, button:focus-v
     var ins = insurance(y), pay = cfg.salary * share;
     var o = { first: first, days: days, wdAll: wdAll, share: share, pay: pay, from: from, to: ms1,
       labor: ins.labor * ishare, health: ishare > 0 ? ins.health : 0, pension: ins.pension * ishare,
-      welfare: pay * (cfg.welfare || 0) / 100, self: ins.pg * ishare * (cfg.selfPension || 0) / 100 };
+      welfare: pay * (cfg.welfare || 0) / 100, self: ins.pg * ishare * (cfg.selfPension || 0) / 100, fixed: share > 0 ? cfg.fixedDeduct || 0 : 0 };   // fixed: like health insurance, a whole month's even in the first one
     o.daily = share > 0 ? cfg.salary / wdAll : 0;   // the meter's day: 月薪 ÷ the month's workdays
-    o.net = pay > 0 ? Math.max(0, (pay - o.labor - o.health - o.welfare - o.self) / pay) : 1;
+    o.net = pay > 0 ? Math.max(0, (pay - o.labor - o.health - o.welfare - o.self - o.fixed) / pay) : 1;
     return (miCache[ck] = o);
   }
   // Workdays as planned() schedules them, from midnight ms0 up to ms1

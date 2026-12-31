@@ -334,7 +334,9 @@ test("insurance follows the year's table: 勞保 12.5% in 2026, 13% from 2027", 
   assert.equal(await dec.page.textContent("#mIns"), "−NT$2,274"); // 45,800 × 12.5% × 20% = 1,145 + 72,800 × 5.17% × 30% = 1,129
   await dec.close();
   const jan = await open(cfgWith({ date: "2027-01-30", type: "off" }, { ins }), "2027-01-30T10:00:00");
-  assert.equal(await jan.page.textContent("#mIns"), "−NT$2,320"); // 45,800 × 13% × 20% = 1,191 + 1,129
+  // 就業保險 has its own table from 2027, up to 50,600: 45,800 × 12% × 20% = 1,099 + 50,600 × 1% × 20% = 101, + 1,129
+  assert.equal(await jan.page.textContent("#mIns"), "−NT$2,329");
+  assert.match(await jan.page.textContent("#insSummary"), /勞保 NT\$1,200（45,800 × 12% × 20% ＋ 就業保險 50,600 × 1% × 20%）/);
   assert.deepEqual(jan.errors, []);
   await jan.close();
   // 2027's first grade is the new minimum wage, 30,900
@@ -342,6 +344,40 @@ test("insurance follows the year's table: 勞保 12.5% in 2026, 13% from 2027", 
   assert.equal(await low.page.getAttribute("#insLabor", "placeholder"), "自動：30,900");
   assert.equal(await low.page.getAttribute("#insHealth", "placeholder"), "自動：30,900");
   await low.close();
+});
+
+test("labor insurance matches 勞保局's 2027 table grade by grade", async () => {
+  // 一般單位保險費分擔金額表 from 116/1/1, the employee's share of a whole month; each insurance rounds on its own (40,100 is 1,042, not 1,043)
+  const table = { 30900: "804", 31800: "827", 33300: "866", 34800: "905", 36300: "944", 38200: "993", 40100: "1,042", 42000: "1,092", 43900: "1,142", 45800: "1,191", 48000: "1,195", 50000: "1,200" };
+  const p = await open(cfgWith({ date: "2027-01-05" }), "2027-01-05T10:00:00");
+  await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; document.getElementById("setPay").open = true; });
+  for (const [salary, share] of Object.entries(table)) {
+    await p.page.fill("#salary", salary);
+    assert.match(await p.page.textContent("#insSummary"), new RegExp("勞保 NT\\$" + share + "（"), salary);
+  }
+  // A lower 勞保 grade typed in is what both are reported at
+  await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; document.getElementById("setIns").open = true; });
+  await p.page.fill("#insLabor", "42000");
+  assert.match(await p.page.textContent("#insSummary"), /勞保 NT\$1,092（42,000 × 13% × 20%）/);
+  await p.close();
+});
+
+test("每月固定扣款 comes off the month's take-home and shows in the breakdown", async () => {
+  const p = await open(cfgWith({ date: "2026-12-31" }, { fixedDeduct: 900 }), "2026-12-31T20:00:00");
+  const net = (await p.page.textContent("#mNet")).replace(/\D/g, "");
+  assert.equal(await p.page.textContent("#mFixed"), "−NT$900");
+  assert.equal(await p.page.textContent("#mFull"), await p.page.textContent("#mNet"));   // the month is done
+  await p.page.evaluate(() => { document.getElementById("settingsBox").open = true; document.getElementById("setIns").open = true; });
+  await p.page.fill("#fixedDeduct", "0");
+  assert.equal(await p.page.isHidden("#mFixedRow"), true);
+  assert.equal(+(await p.page.textContent("#mNet")).replace(/\D/g, "") - +net, 900);
+  // Emptying it keeps the saved amount, like the other number fields
+  await p.page.fill("#fixedDeduct", "850");
+  await p.page.fill("#fixedDeduct", "");
+  await p.page.locator("#fixedDeduct").blur();
+  assert.equal(await p.page.inputValue("#fixedDeduct"), "850");
+  assert.deepEqual(p.errors, []);
+  await p.close();
 });
 
 test("with take-home on, the day's pay under the meter is take-home too", async () => {
